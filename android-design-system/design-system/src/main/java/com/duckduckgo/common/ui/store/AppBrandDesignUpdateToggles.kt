@@ -75,4 +75,8 @@ interface AppBrandDesignUpdateToggles {
 
     @Toggle.DefaultValue(DefaultFeatureValue.INTERNAL)
     fun bottomSheets(): Toggle
+
+    /** Swaps the What's New modal for its brand design view. Read once when the modal opens; not a theme overlay. */
+    @Toggle.DefaultValue(DefaultFeatureValue.INTERNAL)
+    fun whatsNew(): Toggle
 }
