@@ -19,4 +19,40 @@
     <!-- New Tab shortcut label -->
     <string name="newTabPageShortcutDownloads">Downloads</string>
 
+
+    <string name="downloadsItemMenuPause">Pause</string>
+    <string name="downloadsItemMenuResume">Resume</string>
+    <string name="downloadsStatePaused" instruction="State of a download the user paused">Paused</string>
+    <string name="downloadsStateRetrying" instruction="State of a download that failed and will be tried again automatically">Waiting to retry</string>
+    <string name="downloadsRetryNow">Retry now</string>
+    <string name="notificationDownloadRetrying">Download interrupted. Retrying…</string>
+    <string name="downloadsStateFailed" instruction="State of a download that stopped and will not be retried automatically">Failed</string>
+    <string name="downloadsProgressOfTotal" instruction="First placeholder is the amount downloaded so far, second is the full file size, e.g. 2 MB of 10 MB">%1$s of %2$s</string>
+    <string name="downloadsSpeed" instruction="Download speed. Placeholder is an amount of data, e.g. 1.2 MB, followed by per second">%1$s/s</string>
+    <string name="downloadsTimeLeftSeconds" instruction="Time until a download finishes. Placeholder is a number of seconds">%1$d s left</string>
+    <string name="downloadsTimeLeftMinutes" instruction="Time until a download finishes. Placeholder is a number of minutes">%1$d min left</string>
+    <string name="downloadsTimeLeftHours" instruction="Time until a download finishes. First placeholder is a number of hours, second a number of minutes">%1$d h %2$d min left</string>
+    <string name="downloadsMenuSort">Sort by</string>
+    <string name="downloadsSortNewest">Newest first</string>
+    <string name="downloadsSortOldest">Oldest first</string>
+    <string name="downloadsSortName" instruction="Option to sort the list of downloads by file name">Name</string>
+    <string name="downloadsSortLargest">Largest first</string>
+    <string name="downloadsMenuFilter">Show file type</string>
+    <string name="downloadsFilterAll">All files</string>
+    <string name="downloadsFilterImages">Images</string>
+    <string name="downloadsFilterVideo" instruction="Option to list only video files">Video</string>
+    <string name="downloadsFilterAudio">Audio</string>
+    <string name="downloadsFilterDocuments">Documents</string>
+    <string name="downloadsFilterOther" instruction="Option to list only files that are not images, video, audio or documents">Other</string>
+    <string name="downloadsDialogApply" instruction="Button that applies the chosen sort order or file type">Apply</string>
+    <string name="downloadsMenuClearUnfinished" instruction="Setting with a tick box. When ticked, clearing browsing data also deletes downloads that have not finished">Clearing data removes unfinished downloads</string>
+    <plurals name="downloadsSelectedCount" instruction="Screen title while picking several downloads. Placeholder is how many are picked">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="downloadsStateSelected" instruction="Read out by a screen reader for a download that is ticked in the list">Selected</string>
+    <plurals name="downloadsSelectedDeletedMessage" instruction="Placeholder is the number of downloads deleted">
+        <item quantity="one">Deleted %1$d download</item>
+        <item quantity="other">Deleted %1$d downloads</item>
+    </plurals>
 </resources>

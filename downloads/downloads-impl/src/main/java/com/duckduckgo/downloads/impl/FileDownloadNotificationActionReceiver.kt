@@ -27,6 +27,7 @@ import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.lifecycle.MainProcessLifecycleObserver
 import com.duckduckgo.app.statistics.pixels.Pixel
 import com.duckduckgo.browsermode.api.BrowserMode
+import com.duckduckgo.common.utils.CurrentTimeProvider
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.common.utils.extensions.registerNotExportedReceiver
 import com.duckduckgo.di.scopes.AppScope
@@ -34,6 +35,9 @@ import com.duckduckgo.downloads.api.*
 import com.duckduckgo.downloads.api.FileDownloader.PendingFileDownload
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName.DOWNLOAD_REQUEST_CANCELLED_BY_USER
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName.DOWNLOAD_REQUEST_RETRIED
+import com.duckduckgo.downloads.store.DownloadStatus.FAILED
+import com.duckduckgo.downloads.store.DownloadStatus.FINISHED
+import com.duckduckgo.downloads.store.DownloadStatus.PAUSED
 import com.duckduckgo.downloads.store.DownloadStatus.STARTED
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.SingleIn
@@ -41,6 +45,8 @@ import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import logcat.logcat
+import java.io.File
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 @ContributesIntoSet(
@@ -58,6 +64,9 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
     private val pixel: Pixel,
     private val failedDownloadRetryUrlStore: FailedDownloadRetryUrlStore,
     private val newDownloadState: InternalNewDownloadState,
+    private val downloadController: DownloadController,
+    private val urlFileDownloadCallManager: UrlFileDownloadCallManager,
+    private val currentTimeProvider: CurrentTimeProvider,
 ) : BroadcastReceiver(), MainProcessLifecycleObserver {
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -90,13 +99,27 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
             pixel.fire(DOWNLOAD_REQUEST_CANCELLED_BY_USER)
 
             coroutineScope.launch(dispatcherProvider.io()) {
+                val item = downloadsRepository.getDownloadItem(downloadId)
+                val transferring = urlFileDownloadCallManager.isActive(downloadId)
                 downloadsRepository.delete(downloadId)
+                downloadController.stopRetrying(downloadId)
+                // A running transfer removes its own file when it stops. One waiting for a retry has nothing running to do that.
+                if (item != null && !transferring && item.downloadStatus != FINISHED) File(item.filePath).delete()
+            }
+        } else if (isPauseIntent(intent)) {
+            logcat { "Received pause download intent for download id $downloadId" }
+            coroutineScope.launch(dispatcherProvider.io()) {
+                downloadController.pause(downloadId)
             }
         } else if (isRetryIntent(intent)) {
             logcat { "Received retry download intent for download id $downloadId" }
             pixel.fire(DOWNLOAD_REQUEST_RETRIED)
 
             coroutineScope.launch(dispatcherProvider.io()) {
+                if (downloadsRepository.getDownloadItem(downloadId)?.url != null) {
+                    downloadController.resume(downloadId)
+                    return@launch
+                }
                 val url = failedDownloadRetryUrlStore.getRetryUrl(downloadId) ?: return@launch
                 failedDownloadRetryUrlStore.removeRetryUrl(downloadId)
                 val pendingDownload = PendingFileDownload(
@@ -128,10 +151,35 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
             failedDownloadRetryUrlStore.clear()
         }
 
-        downloadsRepository.getDownloads().filter { it.downloadStatus == STARTED }.map { it.downloadId }.run {
-            downloadsRepository.delete(this)
-            forEach { fileDownloadNotificationManager.cancelDownloadFileNotification(it) }
+        val downloads = downloadsRepository.getDownloads()
+
+        // The process died while these were transferring. Ones that can be resumed stay in the list as paused,
+        // with their bytes on disk; the rest can't continue and are removed.
+        val interrupted = downloads.filter { it.downloadStatus == STARTED && !urlFileDownloadCallManager.isActive(it.downloadId) }
+        interrupted.forEach { fileDownloadNotificationManager.cancelDownloadFileNotification(it.downloadId) }
+        val (resumable, lost) = interrupted.partition { it.url != null }
+        resumable.forEach { downloadsRepository.updateStatus(it.downloadId, PAUSED) }
+        downloadsRepository.delete(lost.map { it.downloadId })
+
+        val unfinished = downloads.filter {
+            it.downloadStatus != FINISHED && it.url != null && !urlFileDownloadCallManager.isActive(it.downloadId)
         }
+
+        // Every unfinished download made on this device has a file from its first moment. A row without one was
+        // copied here by a device transfer, or its file was removed outside the app: either way it can go.
+        val (present, orphaned) = unfinished.partition { File(it.filePath).exists() }
+        orphaned.forEach { downloadController.stopRetrying(it.downloadId) }
+        downloadsRepository.delete(orphaned.map { it.downloadId })
+
+        // An address is kept only to resume. A download nobody came back to gives its address up.
+        val cutOff = currentTimeProvider.localDateTimeNow().minusDays(KEEP_RESUME_DATA_DAYS)
+        present
+            .filter { it.downloadStatus == PAUSED || it.downloadStatus == FAILED }
+            .filter { runCatching { LocalDateTime.parse(it.createdAt).isBefore(cutOff) }.getOrDefault(false) }
+            .forEach {
+                downloadsRepository.clearResumeData(it.downloadId)
+                downloadsRepository.updateStatus(it.downloadId, FAILED)
+            }
     }
 
     companion object {
@@ -139,10 +187,12 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
             FileDownloadNotificationChannelType.FILE_DOWNLOADING.id,
             FileDownloadNotificationChannelType.FILE_DOWNLOADED.id,
         )
+        private const val KEEP_RESUME_DATA_DAYS = 7L
         private const val INTENT_DOWNLOADS_NOTIFICATION_ACTION = "com.duckduckgo.downloads.notification.action"
         private const val CTA = "CTA"
         private const val EXTRA_CANCEL = "EXTRA_CANCEL"
         private const val EXTRA_RETRY = "EXTRA_RETRY"
+        private const val EXTRA_PAUSE = "EXTRA_PAUSE"
         private const val EXTRA_DISMISS = "EXTRA_DISMISS"
         private const val EXTRA_DOWNLOAD_SEEN = "EXTRA_DOWNLOAD_SEEN"
         private const val DISMISS_NOTIFICATION_EXTRA = "DISMISS_NOTIFICATION_EXTRA"
@@ -156,6 +206,14 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
             }
         }
 
+        fun pauseDownloadIntent(context: Context, downloadId: Long): Intent {
+            return Intent(INTENT_DOWNLOADS_NOTIFICATION_ACTION).apply {
+                setPackage(context.packageName)
+                putExtra(DOWNLOAD_ID_EXTRA, downloadId)
+                putExtra(CTA, EXTRA_PAUSE)
+            }
+        }
+
         fun retryDownloadIntent(context: Context, downloadId: Long): Intent {
             return Intent(INTENT_DOWNLOADS_NOTIFICATION_ACTION).apply {
                 setPackage(context.packageName)
@@ -164,6 +222,15 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
                 // we only need to manually dismiss the notification in download retries. This is because
                 // the new retry will have a different download id
                 putExtra(DISMISS_NOTIFICATION_EXTRA, true)
+            }
+        }
+
+        /** Retry for the "retrying" notification. The download's next notification reuses its id, so nothing is dismissed here. */
+        fun retryNowIntent(context: Context, downloadId: Long): Intent {
+            return Intent(INTENT_DOWNLOADS_NOTIFICATION_ACTION).apply {
+                setPackage(context.packageName)
+                putExtra(DOWNLOAD_ID_EXTRA, downloadId)
+                putExtra(CTA, EXTRA_RETRY)
             }
         }
 
@@ -185,6 +252,10 @@ class FileDownloadNotificationActionReceiver @Inject constructor(
 
         private fun isCancelIntent(intent: Intent): Boolean {
             return intent.getStringExtra(CTA) == EXTRA_CANCEL
+        }
+
+        private fun isPauseIntent(intent: Intent): Boolean {
+            return intent.getStringExtra(CTA) == EXTRA_PAUSE
         }
 
         private fun isRetryIntent(intent: Intent): Boolean {

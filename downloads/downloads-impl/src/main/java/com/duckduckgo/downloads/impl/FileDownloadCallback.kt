@@ -31,18 +31,26 @@ import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName.DOWNLOAD_REQUEST_FAILED
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName.DOWNLOAD_REQUEST_STARTED
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName.DOWNLOAD_REQUEST_SUCCEEDED
+import com.duckduckgo.downloads.store.DownloadStatus.FAILED
 import com.duckduckgo.downloads.store.DownloadStatus.FINISHED
+import com.duckduckgo.downloads.store.DownloadStatus.PAUSED
+import com.duckduckgo.downloads.store.DownloadStatus.RETRYING
+import com.duckduckgo.downloads.store.DownloadStatus.STARTED
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import logcat.asLog
 import logcat.logcat
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 interface DownloadCallback {
@@ -54,7 +62,23 @@ interface DownloadCallback {
     /**
      * Called during the download progress. Takes as parameters the [downloadId] and the [progress] of the download.
      */
-    fun onProgress(downloadId: Long, filename: String, progress: Int)
+    fun onProgress(downloadId: Long, filename: String, progress: Int, bytesDownloaded: Long, totalBytes: Long)
+
+    /**
+     * Called when a paused, failed or interrupted download starts transferring again.
+     */
+    fun onResume(downloadItem: DownloadItem)
+
+    /**
+     * Called when the server answered. [totalBytes] is the size of the whole file, 0 if unknown.
+     * [resumeValidator] is what a later resume sends as If-Range.
+     */
+    fun onResponse(downloadId: Long, totalBytes: Long, resumeValidator: String?)
+
+    /**
+     * Called when the user paused the download. The bytes written so far stay on disk.
+     */
+    fun onPause(downloadId: Long)
 
     /**
      * Called when a download done using the DownloadManager finishes with success. Takes as parameters the [downloadId] and [contentLength]
@@ -99,7 +123,34 @@ class FileDownloadCallback @Inject constructor(
     private val mediaScanner: MediaScanner,
     private val failedDownloadRetryUrlStore: FailedDownloadRetryUrlStore,
     private val fileDownloadCallbackPlugins: PluginPoint<FileDownloadCallbackPlugin>,
+    private val downloadProgressTracker: DownloadProgressTracker,
+    private val retryScheduler: DownloadRetryScheduler,
 ) : DownloadCallback, DownloadStateListener {
+
+    // Callbacks for one download arrive in order on the worker thread. Their database work goes through one queue
+    // so it keeps that order, and a failure can never be written before the row it belongs to.
+    private val databaseWork = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    init {
+        appCoroutineScope.launch(dispatchers.io()) {
+            for (work in databaseWork) {
+                try {
+                    work()
+                } catch (e: Exception) {
+                    // Stop only when this scope is cancelled. A cancellation raised inside one piece of work
+                    // must not end the queue, or no later state would ever be written.
+                    currentCoroutineContext().ensureActive()
+                    logcat { "Download state update failed: ${e.asLog()}" }
+                }
+            }
+        }
+    }
+
+    private val notifiedProgress = ConcurrentHashMap<Long, Int>()
+
+    private fun inOrder(work: suspend () -> Unit) {
+        databaseWork.trySend(work)
+    }
 
     private val command = Channel<DownloadCommand>(1, BufferOverflow.DROP_OLDEST)
 
@@ -111,25 +162,64 @@ class FileDownloadCallback @Inject constructor(
             fileName = downloadItem.fileName,
         )
         fileDownloadNotificationManager.showDownloadInProgressNotification(downloadItem.downloadId, downloadItem.fileName)
-        appCoroutineScope.launch(dispatchers.io()) {
+        inOrder {
             command.send(downloadStartedMessage)
             downloadsRepository.insert(downloadItem)
         }
     }
 
-    override fun onProgress(downloadId: Long, filename: String, progress: Int) {
-        fileDownloadNotificationManager.showDownloadInProgressNotification(downloadId, filename, progress)
+    override fun onProgress(downloadId: Long, filename: String, progress: Int, bytesDownloaded: Long, totalBytes: Long) {
+        downloadProgressTracker.update(downloadId, bytesDownloaded, totalBytes)
+        if (retryScheduler.isNewProgress(downloadId, bytesDownloaded)) {
+            inOrder { retryScheduler.clearFailures(downloadId) }
+        }
+        // Byte counts arrive on a timer as well as per percent. The notification only shows the percent, and posting
+        // it more often than it changes can run into the system's limit on notification updates.
+        if (notifiedProgress.put(downloadId, progress) != progress) {
+            fileDownloadNotificationManager.showDownloadInProgressNotification(downloadId, filename, progress)
+        }
+    }
+
+    override fun onResume(downloadItem: DownloadItem) {
+        logcat { "Download resumed for file ${downloadItem.fileName}" }
+        retryScheduler.onTransferStart(downloadItem)
+        notifiedProgress.remove(downloadItem.downloadId)
+        fileDownloadNotificationManager.showDownloadInProgressNotification(downloadItem.downloadId, downloadItem.fileName)
+        inOrder {
+            downloadsRepository.updateStatus(downloadItem.downloadId, STARTED)
+        }
+    }
+
+    override fun onResponse(downloadId: Long, totalBytes: Long, resumeValidator: String?) {
+        inOrder {
+            downloadsRepository.updateResumeInfo(downloadId, totalBytes, resumeValidator)
+        }
+    }
+
+    override fun onPause(downloadId: Long) {
+        logcat { "Download paused for id $downloadId" }
+        retryScheduler.cancel(downloadId)
+        notifiedProgress.remove(downloadId)
+        downloadProgressTracker.clear(downloadId)
+        fileDownloadNotificationManager.cancelDownloadFileNotification(downloadId)
+        inOrder {
+            retryScheduler.clearFailures(downloadId)
+            downloadsRepository.updateStatus(downloadId, PAUSED)
+        }
     }
 
     override fun onSuccess(downloadId: Long, contentLength: Long, file: File, mimeType: String?) {
         logcat { "Download succeeded for file ${file.name} / $mimeType / $contentLength" }
         pixel.fire(DOWNLOAD_REQUEST_SUCCEEDED)
+        downloadProgressTracker.clear(downloadId)
+        retryScheduler.cancel(downloadId)
+        notifiedProgress.remove(downloadId)
         fileDownloadNotificationManager.showDownloadFinishedNotification(
             downloadId = downloadId,
             file = file,
             mimeType = mimeType,
         )
-        appCoroutineScope.launch(dispatchers.io()) {
+        inOrder {
             downloadsRepository.update(downloadId = downloadId, downloadStatus = FINISHED, contentLength = contentLength)
             mediaScanner.scan(file)
             downloadsRepository.getDownloadItem(downloadId)?.let {
@@ -153,7 +243,7 @@ class FileDownloadCallback @Inject constructor(
             file = file,
             mimeType = mimeType,
         )
-        appCoroutineScope.launch(dispatchers.io()) {
+        inOrder {
             downloadsRepository.update(fileName = file.name, downloadStatus = FINISHED, contentLength = file.length())
             mediaScanner.scan(file)
             command.send(
@@ -169,14 +259,12 @@ class FileDownloadCallback @Inject constructor(
     }
 
     override fun onError(url: String?, downloadId: Long?, reason: DownloadFailReason) {
-        logcat { "Failed to download file with url $url (id = $downloadId) and reason $reason." }
-        pixel.fire(DOWNLOAD_REQUEST_FAILED)
-        handleFailedDownload(downloadId = downloadId ?: 0, url = url, reason = reason)
+        logcat { "Failed to download file (id = $downloadId) and reason $reason." }
         downloadId?.let {
-            appCoroutineScope.launch(dispatchers.io()) {
-                downloadsRepository.delete(listOf(downloadId))
-            }
+            downloadProgressTracker.clear(it)
+            notifiedProgress.remove(it)
         }
+        handleFailedDownload(downloadId = downloadId, url = url, reason = reason)
     }
 
     override fun onCancel(downloadId: Long) {
@@ -184,7 +272,7 @@ class FileDownloadCallback @Inject constructor(
         // If the database doesn't contain a record for that downloadId it means the download was cancelled by the user from the
         // application. A cancel pixel is sent as it was the user's decision to cancel the started download.
         // If there is a record in the database it will be removed as the download was cancelled from the notification and a cancel pixel sent.
-        appCoroutineScope.launch(dispatchers.io()) {
+        inOrder {
             val item = downloadsRepository.getDownloadItem(downloadId)
             if (item == null) {
                 logcat { "Cancelled download file with downloadId $downloadId from the app." }
@@ -194,6 +282,9 @@ class FileDownloadCallback @Inject constructor(
             }
             pixel.fire(DownloadsPixelName.DOWNLOAD_REQUEST_CANCELLED)
         }
+        downloadProgressTracker.clear(downloadId)
+        retryScheduler.cancel(downloadId)
+        notifiedProgress.remove(downloadId)
         fileDownloadNotificationManager.cancelDownloadFileNotification(downloadId)
     }
 
@@ -201,16 +292,52 @@ class FileDownloadCallback @Inject constructor(
         return command.receiveAsFlow()
     }
 
-    private fun handleFailedDownload(downloadId: Long, url: String?, reason: DownloadFailReason) {
+    private fun handleFailedDownload(downloadId: Long?, url: String?, reason: DownloadFailReason) {
         val messageId = when (reason) {
             ConnectionRefused -> R.string.downloadsErrorMessage
-            Other, UnsupportedUrlType, DataUriParseException -> R.string.downloadsDownloadGenericErrorMessage
+            Other, UnsupportedUrlType, DataUriParseException, ServerRejected -> R.string.downloadsDownloadGenericErrorMessage
         }
         val downloadFailedMessage = DownloadCommand.ShowDownloadFailedMessage(messageId = messageId)
-        appCoroutineScope.launch(dispatchers.io()) {
-            url?.let { failedDownloadRetryUrlStore.saveRetryUrl(downloadId, it) }
-            fileDownloadNotificationManager.showDownloadFailedNotification(downloadId, url)
-            command.send(downloadFailedMessage)
+        inOrder {
+            val item = downloadId?.let { downloadsRepository.getDownloadItem(it) }
+            when {
+                downloadId == null || item?.url == null -> {
+                    downloadId?.let { downloadsRepository.delete(listOf(it)) }
+                    url?.let { failedDownloadRetryUrlStore.saveRetryUrl(downloadId ?: 0, it) }
+                    reportFailure(downloadId ?: 0, url, downloadFailedMessage)
+                }
+
+                // The user paused while this failure was on its way here. Their pause stands.
+                item.downloadStatus == PAUSED -> Unit
+
+                reason == ServerRejected -> giveUp(item, url, downloadFailedMessage)
+
+                else -> when (val decision = retryScheduler.onFailure(item)) {
+                    is RetryDecision.Scheduled -> {
+                        downloadsRepository.updateStatus(downloadId, RETRYING)
+                        fileDownloadNotificationManager.showDownloadRetryingNotification(downloadId, item.fileName)
+                        // One failure report per run of failures; the notification covers the attempts after it.
+                        if (decision.attempt == 0) {
+                            pixel.fire(DOWNLOAD_REQUEST_FAILED)
+                            command.send(downloadFailedMessage)
+                        }
+                    }
+
+                    RetryDecision.GaveUp -> giveUp(item, url, downloadFailedMessage)
+                }
+            }
         }
+    }
+
+    private suspend fun giveUp(item: DownloadItem, url: String?, message: DownloadCommand) {
+        retryScheduler.clearFailures(item.downloadId)
+        downloadsRepository.updateStatus(item.downloadId, FAILED)
+        reportFailure(item.downloadId, url, message)
+    }
+
+    private suspend fun reportFailure(downloadId: Long, url: String?, message: DownloadCommand) {
+        pixel.fire(DOWNLOAD_REQUEST_FAILED)
+        fileDownloadNotificationManager.showDownloadFailedNotification(downloadId, url)
+        command.send(message)
     }
 }

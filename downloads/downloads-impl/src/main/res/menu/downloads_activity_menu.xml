@@ -23,6 +23,26 @@
         android:title="@string/search"
         app:showAsAction="always|collapseActionView" />
     <item
+        android:id="@+id/downloads_share_selected"
+        android:title="@string/downloadsItemMenuShare"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/downloads_delete_selected"
+        android:title="@string/downloadsItemMenuDelete"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/downloads_sort"
+        android:title="@string/downloadsMenuSort" />
+    <item
+        android:id="@+id/downloads_filter"
+        android:title="@string/downloadsMenuFilter" />
+    <item
+        android:id="@+id/downloads_clear_unfinished"
+        android:checkable="true"
+        android:title="@string/downloadsMenuClearUnfinished" />
+    <item
         android:id="@+id/downloads_delete_all"
         android:title="@string/downloadsActivityMenuDeleteAll" />
 </menu>

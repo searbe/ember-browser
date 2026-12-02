@@ -30,4 +30,13 @@ data class DownloadEntity(
     val contentLength: Long = 0,
     val filePath: String,
     val createdAt: String = DatabaseDateFormatter.timestamp(),
+    val url: String? = null,
+    val totalBytes: Long = 0,
+    val mimeType: String? = null,
+    val userAgent: String? = null,
+    val browserMode: String? = null,
+    val resumeValidator: String? = null,
+    val retryCount: Int = 0,
+    val firstFailureAt: Long = 0,
+    val retryHighWaterBytes: Long = 0,
 )

@@ -40,6 +40,24 @@ interface DownloadsDao {
     )
     suspend fun update(fileName: String, downloadStatus: Int, contentLength: Long)
 
+    @Query("update downloads set downloadStatus = :downloadStatus where downloadId = :downloadId")
+    suspend fun updateStatus(downloadId: Long, downloadStatus: Int)
+
+    @Query("update downloads set totalBytes = :totalBytes, resumeValidator = :resumeValidator where downloadId = :downloadId")
+    suspend fun updateResumeInfo(downloadId: Long, totalBytes: Long, resumeValidator: String?)
+
+    @Query(
+        """update downloads set url = null, userAgent = null, resumeValidator = null, browserMode = null,
+        retryCount = 0, firstFailureAt = 0, retryHighWaterBytes = 0 where downloadId = :downloadId""",
+    )
+    suspend fun clearResumeData(downloadId: Long)
+
+    @Query(
+        """update downloads set retryCount = :retryCount, firstFailureAt = :firstFailureAt, retryHighWaterBytes = :retryHighWaterBytes
+        where downloadId = :downloadId""",
+    )
+    suspend fun updateRetryState(downloadId: Long, retryCount: Int, firstFailureAt: Long, retryHighWaterBytes: Long)
+
     @Query("delete from downloads where downloadId = :downloadId")
     suspend fun delete(downloadId: Long)
 

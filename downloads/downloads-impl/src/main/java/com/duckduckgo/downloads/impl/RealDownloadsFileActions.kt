@@ -87,6 +87,26 @@ class RealDownloadsFileActions @Inject constructor(
         return if (intent != null) startActivity(applicationContext, intent) else false
     }
 
+    override fun shareFiles(applicationContext: Context, files: List<File>): Boolean {
+        if (files.isEmpty()) return false
+        if (files.size == 1) return shareFile(applicationContext, files.first())
+
+        val uris = ArrayList(files.map { getFilePathUri(applicationContext, it) })
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        val chooser = Intent.createChooser(intent, applicationContext.getString(R.string.downloadsShareTitle)).apply {
+            // The chooser only passes on read access to the files listed in its clip data.
+            clipData = ClipData.newRawUri(uris.first().toString(), uris.first()).apply {
+                uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        }
+        return startActivity(applicationContext, chooser)
+    }
+
     private fun startActivity(applicationContext: Context, intent: Intent): Boolean {
         return try {
             applicationContext.startActivity(intent)

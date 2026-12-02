@@ -45,6 +45,14 @@ interface FileDownloadNotificationManager {
     fun showDownloadFailedNotification(downloadId: Long, url: String?)
 
     /**
+     * Call this method to show that the download of [filename] failed and is being retried automatically.
+     * It stays until the download succeeds, is paused or cancelled, or the retries give up.
+     * Safe to call from any thread.
+     */
+    @AnyThread
+    fun showDownloadRetryingNotification(downloadId: Long, filename: String)
+
+    /**
      * Call this method to show the "download cancelled" notification.
      * Takes as parameter the [downloadId].
      * Safe to call from any thread.

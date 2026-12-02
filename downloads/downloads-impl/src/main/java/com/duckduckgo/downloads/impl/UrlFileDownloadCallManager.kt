@@ -27,9 +27,34 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 interface UrlFileDownloadCallManager {
+    /**
+     * Reserves [downloadId] for one transfer. Only the caller that gets true may transfer; it must call [finish] when done.
+     * This is what stops two workers writing the same file.
+     */
+    fun tryClaim(downloadId: Long): Boolean
+
     fun add(downloadId: Long, call: Call<ResponseBody>)
 
+    /** Cancels the transfer of [downloadId], if one is running. */
     fun remove(downloadId: Long)
+
+    /**
+     * Stops the transfer of [downloadId] and keeps what was written so it can be resumed.
+     * @return false when there is no transfer running for [downloadId].
+     */
+    fun pause(downloadId: Long): Boolean
+
+    /** @return whether [pause] stopped the transfer of [downloadId]. Clears the request. */
+    fun consumePauseRequest(downloadId: Long): Boolean
+
+    /** @return whether [remove] stopped the transfer of [downloadId]. Clears the request. */
+    fun consumeCancelRequest(downloadId: Long): Boolean
+
+    /** Releases [downloadId] after its transfer ended, without cancelling anything. */
+    fun finish(downloadId: Long)
+
+    /** True from [tryClaim] until [finish]. */
+    fun isActive(downloadId: Long): Boolean
 }
 
 @ContributesBinding(
@@ -38,24 +63,48 @@ interface UrlFileDownloadCallManager {
 )
 @SingleIn(AppScope::class)
 class RealUrlFileDownloadCallManager @Inject constructor() : UrlFileDownloadCallManager {
-    private val callsMap = ConcurrentHashMap<Long, Call<ResponseBody>>()
 
-    /**
-     * Call this method to cancel and remove an ongoing download, or to clean up the [downloadId] from the list of downloads.
-     * It is safe to call this method multiple times with the same [downloadId].
-     */
-    override fun remove(downloadId: Long) {
-        logcat { "Removing download $downloadId" }
-        callsMap[downloadId]?.cancel()
-        callsMap.remove(downloadId)
+    private val claimed = ConcurrentHashMap.newKeySet<Long>()
+    private val callsMap = ConcurrentHashMap<Long, Call<ResponseBody>>()
+    private val pauseRequests = ConcurrentHashMap.newKeySet<Long>()
+    private val cancelRequests = ConcurrentHashMap.newKeySet<Long>()
+
+    override fun tryClaim(downloadId: Long): Boolean {
+        if (!claimed.add(downloadId)) return false
+        // A request aimed at the previous transfer of this id must not end the new one.
+        pauseRequests.remove(downloadId)
+        cancelRequests.remove(downloadId)
+        return true
     }
 
-    /**
-     * Call this method to add the ongoing download to the list of downloads.
-     * The ongoing download is identified by its [downloadId] and the network [call].
-     */
     override fun add(downloadId: Long, call: Call<ResponseBody>) {
         logcat { "Adding download $downloadId" }
+        claimed.add(downloadId)
         callsMap[downloadId] = call
     }
+
+    override fun remove(downloadId: Long) {
+        logcat { "Removing download $downloadId" }
+        if (claimed.contains(downloadId)) cancelRequests.add(downloadId)
+        callsMap.remove(downloadId)?.cancel()
+    }
+
+    override fun pause(downloadId: Long): Boolean {
+        val call = callsMap[downloadId] ?: return false
+        logcat { "Pausing download $downloadId" }
+        pauseRequests.add(downloadId)
+        call.cancel()
+        return true
+    }
+
+    override fun consumePauseRequest(downloadId: Long): Boolean = pauseRequests.remove(downloadId)
+
+    override fun consumeCancelRequest(downloadId: Long): Boolean = cancelRequests.remove(downloadId)
+
+    override fun finish(downloadId: Long) {
+        callsMap.remove(downloadId)
+        claimed.remove(downloadId)
+    }
+
+    override fun isActive(downloadId: Long): Boolean = claimed.contains(downloadId)
 }

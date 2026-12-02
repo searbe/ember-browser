@@ -19,4 +19,9 @@ package com.duckduckgo.downloads.store
 object DownloadStatus {
     const val STARTED = 0
     const val FINISHED = 1
+    const val PAUSED = 2
+    const val FAILED = 3
+
+    /** Failed, and waiting for the next automatic attempt. */
+    const val RETRYING = 4
 }

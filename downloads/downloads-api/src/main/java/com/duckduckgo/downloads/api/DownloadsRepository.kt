@@ -24,6 +24,15 @@ interface DownloadsRepository {
     suspend fun insertAll(downloadItems: List<DownloadItem>)
     suspend fun update(downloadId: Long, downloadStatus: Int, contentLength: Long)
     suspend fun update(fileName: String, downloadStatus: Int, contentLength: Long)
+    suspend fun updateStatus(downloadId: Long, downloadStatus: Int)
+
+    suspend fun updateResumeInfo(downloadId: Long, totalBytes: Long, resumeValidator: String?)
+
+    suspend fun updateRetryState(downloadId: Long, retryCount: Int, firstFailureAt: Long, retryHighWaterBytes: Long)
+
+    /** Forgets what is stored only to resume the download: its address, user agent, validator and mode. */
+    suspend fun clearResumeData(downloadId: Long)
+
     suspend fun delete(downloadId: Long)
     suspend fun delete(downloadIdList: List<Long>)
     suspend fun deleteAll()

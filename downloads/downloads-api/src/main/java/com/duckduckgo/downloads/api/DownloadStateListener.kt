@@ -44,6 +44,9 @@ interface DownloadsFileActions {
     fun openFile(applicationContext: Context, file: File): Boolean
     fun shareFile(applicationContext: Context, file: File): Boolean
 
+    /** Shares several downloaded files in one go. */
+    fun shareFiles(applicationContext: Context, files: List<File>): Boolean
+
     /** A content:// URI for [file] that a viewer activity can open, e.g. via FileProvider. */
     fun getShareableUri(applicationContext: Context, file: File): Uri
 }

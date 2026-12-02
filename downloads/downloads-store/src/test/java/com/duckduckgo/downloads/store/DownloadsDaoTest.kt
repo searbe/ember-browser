@@ -59,6 +59,60 @@ class DownloadsDaoTest {
     }
 
     @Test
+    fun whenResumeDataClearedThenEverythingKeptOnlyToResumeIsRemovedForThatDownloadOnly() = runTest {
+        val withAddress = oneItem().copy(
+            url = "https://example.com/a",
+            userAgent = "agent",
+            resumeValidator = "etag",
+            browserMode = "FIRE",
+            totalBytes = 5,
+            retryCount = 3,
+            firstFailureAt = 99,
+            retryHighWaterBytes = 4,
+        )
+        val other = otherItem().copy(url = "https://example.com/b")
+        dao.insertAll(listOf(withAddress, other))
+
+        dao.clearResumeData(withAddress.downloadId)
+
+        assertEquals(oneItem().copy(totalBytes = 5), dao.getDownloadItem(withAddress.downloadId))
+        assertEquals(other, dao.getDownloadItem(other.downloadId))
+    }
+
+    @Test
+    fun whenRetryStateUpdatedThenItIsStored() = runTest {
+        dao.insert(oneItem())
+
+        dao.updateRetryState(oneItem().downloadId, retryCount = 2, firstFailureAt = 1_000, retryHighWaterBytes = 500)
+
+        val stored = dao.getDownloadItem(oneItem().downloadId)!!
+        assertEquals(2, stored.retryCount)
+        assertEquals(1_000L, stored.firstFailureAt)
+        assertEquals(500L, stored.retryHighWaterBytes)
+    }
+
+    @Test
+    fun whenStatusUpdatedThenOnlyThatDownloadChanges() = runTest {
+        dao.insertAll(listOf(oneItem(), otherItem()))
+
+        dao.updateStatus(oneItem().downloadId, DownloadStatus.PAUSED)
+
+        assertEquals(DownloadStatus.PAUSED, dao.getDownloadItem(oneItem().downloadId)!!.downloadStatus)
+        assertEquals(otherItem().downloadStatus, dao.getDownloadItem(otherItem().downloadId)!!.downloadStatus)
+    }
+
+    @Test
+    fun whenResumeInfoUpdatedThenSizeAndValidatorStored() = runTest {
+        dao.insert(oneItem())
+
+        dao.updateResumeInfo(oneItem().downloadId, totalBytes = 500, resumeValidator = "etag")
+
+        val stored = dao.getDownloadItem(oneItem().downloadId)!!
+        assertEquals(500L, stored.totalBytes)
+        assertEquals("etag", stored.resumeValidator)
+    }
+
+    @Test
     fun whenDownloadItemAddedThenItIsInList() = runTest {
         val downloadItem = oneItem()
 

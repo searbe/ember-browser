@@ -30,6 +30,7 @@ import com.duckduckgo.downloads.api.FileDownloadCallbackPlugin
 import com.duckduckgo.downloads.api.FileDownloadNotificationManager
 import com.duckduckgo.downloads.api.model.DownloadItem
 import com.duckduckgo.downloads.impl.pixels.DownloadsPixelName
+import com.duckduckgo.downloads.store.DownloadStatus
 import com.duckduckgo.downloads.store.DownloadStatus.FINISHED
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -63,6 +64,10 @@ class FileDownloadCallbackTest {
 
     private val mockFileDownloadCallbackPlugin: FileDownloadCallbackPlugin = mock()
 
+    private val mockDownloadProgressTracker: DownloadProgressTracker = mock()
+
+    private val mockRetryScheduler: DownloadRetryScheduler = mock()
+
     private lateinit var callback: FileDownloadCallback
 
     @Before
@@ -76,6 +81,8 @@ class FileDownloadCallbackTest {
             mediaScanner = mockMediaScanner,
             failedDownloadRetryUrlStore = mockFailedDownloadRetryUrlStore,
             fileDownloadCallbackPlugins = FakePluginPoint(listOf(mockFileDownloadCallbackPlugin)),
+            downloadProgressTracker = mockDownloadProgressTracker,
+            retryScheduler = mockRetryScheduler,
         )
     }
 
@@ -218,7 +225,7 @@ class FileDownloadCallbackTest {
         val filename = "file.jpg"
         val progress = 50
 
-        callback.onProgress(downloadId, filename, progress)
+        callback.onProgress(downloadId, filename, progress, 50, 100)
 
         verify(mockFileDownloadNotificationManager).showDownloadInProgressNotification(downloadId, filename, progress)
     }
@@ -299,6 +306,148 @@ class FileDownloadCallbackTest {
         callback.onSuccess(file = file, mimeType = "image/jpeg")
 
         verify(mockFileDownloadCallbackPlugin).onFileDownloaded()
+    }
+
+    @Test
+    fun whenResumableDownloadFailsThenItWaitsForARetryWithANotification() = runTest {
+        givenResumableDownload()
+        whenever(mockRetryScheduler.onFailure(any())).thenReturn(RetryDecision.Scheduled(attempt = 0, delaySeconds = 5))
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ConnectionRefused)
+
+        verify(mockDownloadsRepository).updateStatus(RESUMABLE_ID, DownloadStatus.RETRYING)
+        verify(mockFileDownloadNotificationManager).showDownloadRetryingNotification(RESUMABLE_ID, "file.txt")
+        verify(mockFileDownloadNotificationManager, never()).showDownloadFailedNotification(any(), anyOrNull())
+        verify(mockDownloadsRepository, never()).delete(any<List<Long>>())
+        verify(mockFailedDownloadRetryUrlStore, never()).saveRetryUrl(any(), any())
+        verify(mockDownloadProgressTracker).clear(RESUMABLE_ID)
+        callback.commands().test { assertTrue(awaitItem() is ShowDownloadFailedMessage) }
+    }
+
+    @Test
+    fun whenALaterRetryFailsThenNoFurtherMessageIsShown() = runTest {
+        givenResumableDownload()
+        whenever(mockRetryScheduler.onFailure(any())).thenReturn(RetryDecision.Scheduled(attempt = 3, delaySeconds = 40))
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ConnectionRefused)
+
+        verify(mockFileDownloadNotificationManager).showDownloadRetryingNotification(RESUMABLE_ID, "file.txt")
+        callback.commands().test { expectNoEvents() }
+    }
+
+    @Test
+    fun whenRetriesGiveUpThenDownloadIsMarkedFailedWithTheFailedNotification() = runTest {
+        givenResumableDownload()
+        whenever(mockRetryScheduler.onFailure(any())).thenReturn(RetryDecision.GaveUp)
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ConnectionRefused)
+
+        verify(mockDownloadsRepository).updateStatus(RESUMABLE_ID, DownloadStatus.FAILED)
+        verify(mockFileDownloadNotificationManager).showDownloadFailedNotification(RESUMABLE_ID, RESUMABLE_URL)
+        verify(mockFileDownloadNotificationManager, never()).showDownloadRetryingNotification(any(), any())
+    }
+
+    @Test
+    fun whenDownloadGetsFurtherThanBeforeThenItsFailuresAreForgotten() = runTest {
+        whenever(mockRetryScheduler.isNewProgress(1L, 50L)).thenReturn(true)
+
+        callback.onProgress(1L, "file.jpg", 50, 50L, 100L)
+
+        verify(mockRetryScheduler).clearFailures(1L)
+    }
+
+    @Test
+    fun whenRedownloadedBytesArriveThenFailuresAreKept() = runTest {
+        whenever(mockRetryScheduler.isNewProgress(1L, 50L)).thenReturn(false)
+
+        callback.onProgress(1L, "file.jpg", 50, 50L, 100L)
+
+        verify(mockRetryScheduler, never()).clearFailures(any())
+    }
+
+    @Test
+    fun whenProgressArrivesWithoutAChangeInPercentThenTheNotificationIsNotPostedAgain() = runTest {
+        callback.onProgress(1L, "file.jpg", 50, 50L, 100L)
+        callback.onProgress(1L, "file.jpg", 50, 50L, 100L)
+        callback.onProgress(1L, "file.jpg", 51, 51L, 100L)
+
+        verify(mockFileDownloadNotificationManager, times(1)).showDownloadInProgressNotification(1L, "file.jpg", 50)
+        verify(mockFileDownloadNotificationManager, times(1)).showDownloadInProgressNotification(1L, "file.jpg", 51)
+        verify(mockDownloadProgressTracker, times(3)).update(eq(1L), any(), any())
+    }
+
+    @Test
+    fun whenTheServerRefusesThenTheDownloadFailsWithoutRetrying() = runTest {
+        givenResumableDownload()
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ServerRejected)
+
+        verify(mockDownloadsRepository).updateStatus(RESUMABLE_ID, DownloadStatus.FAILED)
+        verify(mockRetryScheduler, never()).onFailure(any())
+        verify(mockFileDownloadNotificationManager).showDownloadFailedNotification(RESUMABLE_ID, RESUMABLE_URL)
+    }
+
+    @Test
+    fun whenAFailureArrivesForADownloadTheUserJustPausedThenThePauseStands() = runTest {
+        givenResumableDownload(status = DownloadStatus.PAUSED)
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ConnectionRefused)
+
+        verify(mockRetryScheduler, never()).onFailure(any())
+        verify(mockDownloadsRepository, never()).updateStatus(any(), any())
+        verify(mockFileDownloadNotificationManager, never()).showDownloadRetryingNotification(any(), any())
+    }
+
+    @Test
+    fun whenLaterRetriesFailThenTheFailurePixelIsNotFiredAgain() = runTest {
+        givenResumableDownload()
+        whenever(mockRetryScheduler.onFailure(any())).thenReturn(RetryDecision.Scheduled(attempt = 2, delaySeconds = 20))
+
+        callback.onError(url = RESUMABLE_URL, downloadId = RESUMABLE_ID, reason = DownloadFailReason.ConnectionRefused)
+
+        verify(mockPixel, never()).fire(DownloadsPixelName.DOWNLOAD_REQUEST_FAILED)
+    }
+
+    private suspend fun givenResumableDownload(status: Int = DownloadStatus.STARTED) {
+        whenever(mockDownloadsRepository.getDownloadItem(RESUMABLE_ID)).thenReturn(
+            DownloadItem(
+                downloadId = RESUMABLE_ID,
+                downloadStatus = status,
+                fileName = "file.txt",
+                contentLength = 0,
+                createdAt = "2026-01-01T00:00:00",
+                filePath = "/file.txt",
+                url = RESUMABLE_URL,
+            ),
+        )
+    }
+
+    @Test
+    fun whenOnPauseCalledThenItemMarkedPausedAndNotificationRemoved() = runTest {
+        callback.onPause(1L)
+
+        verify(mockDownloadsRepository).updateStatus(1L, DownloadStatus.PAUSED)
+        verify(mockFileDownloadNotificationManager).cancelDownloadFileNotification(1L)
+        verify(mockDownloadProgressTracker).clear(1L)
+    }
+
+    @Test
+    fun whenOnResponseCalledThenSizeAndValidatorStored() = runTest {
+        callback.onResponse(1L, 500L, "etag")
+
+        verify(mockDownloadsRepository).updateResumeInfo(1L, 500L, "etag")
+    }
+
+    @Test
+    fun whenOnProgressCalledThenByteCountsTracked() = runTest {
+        callback.onProgress(1L, "file.jpg", 50, 50L, 100L)
+
+        verify(mockDownloadProgressTracker).update(1L, 50L, 100L)
+    }
+
+    companion object {
+        private const val RESUMABLE_ID = 1L
+        private const val RESUMABLE_URL = "https://example.com/file.txt"
     }
 
     private fun oneItem() =

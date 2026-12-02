@@ -46,6 +46,10 @@ class DefaultDownloadsRepository @Inject constructor(
 
     override suspend fun update(downloadId: Long, downloadStatus: Int, contentLength: Long) {
         downloadsDatabase.downloadsDao().update(downloadId, downloadStatus, contentLength)
+        if (downloadStatus == DownloadStatus.FINISHED) {
+            // The address is only kept to resume a download, so it goes as soon as the file is complete.
+            downloadsDatabase.downloadsDao().clearResumeData(downloadId)
+        }
         if (downloadStatus != DownloadStatus.STARTED) {
             urlFileDownloadCallManager.remove(downloadId)
         }
@@ -53,6 +57,22 @@ class DefaultDownloadsRepository @Inject constructor(
 
     override suspend fun update(fileName: String, downloadStatus: Int, contentLength: Long) {
         downloadsDatabase.downloadsDao().update(fileName, downloadStatus, contentLength)
+    }
+
+    override suspend fun updateStatus(downloadId: Long, downloadStatus: Int) {
+        downloadsDatabase.downloadsDao().updateStatus(downloadId, downloadStatus)
+    }
+
+    override suspend fun updateResumeInfo(downloadId: Long, totalBytes: Long, resumeValidator: String?) {
+        downloadsDatabase.downloadsDao().updateResumeInfo(downloadId, totalBytes, resumeValidator)
+    }
+
+    override suspend fun updateRetryState(downloadId: Long, retryCount: Int, firstFailureAt: Long, retryHighWaterBytes: Long) {
+        downloadsDatabase.downloadsDao().updateRetryState(downloadId, retryCount, firstFailureAt, retryHighWaterBytes)
+    }
+
+    override suspend fun clearResumeData(downloadId: Long) {
+        downloadsDatabase.downloadsDao().clearResumeData(downloadId)
     }
 
     override suspend fun delete(downloadId: Long) {
@@ -92,6 +112,15 @@ class DefaultDownloadsRepository @Inject constructor(
             contentLength = this.contentLength,
             filePath = this.filePath,
             createdAt = this.createdAt,
+            url = this.url,
+            totalBytes = this.totalBytes,
+            mimeType = this.mimeType,
+            userAgent = this.userAgent,
+            browserMode = this.browserMode,
+            resumeValidator = this.resumeValidator,
+            retryCount = this.retryCount,
+            firstFailureAt = this.firstFailureAt,
+            retryHighWaterBytes = this.retryHighWaterBytes,
         )
 
     private fun List<DownloadEntity>.mapToDownloadItems(): List<DownloadItem> =
@@ -105,6 +134,15 @@ class DefaultDownloadsRepository @Inject constructor(
             contentLength = this.contentLength,
             filePath = this.filePath,
             createdAt = this.createdAt,
+            url = this.url,
+            totalBytes = this.totalBytes,
+            mimeType = this.mimeType,
+            userAgent = this.userAgent,
+            browserMode = this.browserMode,
+            resumeValidator = this.resumeValidator,
+            retryCount = this.retryCount,
+            firstFailureAt = this.firstFailureAt,
+            retryHighWaterBytes = this.retryHighWaterBytes,
         )
 
     private fun List<DownloadItem>.mapToDownloadEntities(): List<DownloadEntity> =
