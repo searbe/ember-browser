@@ -27,6 +27,8 @@ import com.duckduckgo.app.browser.DuckDuckGoUrlDetector
 import com.duckduckgo.app.browser.certificates.BypassedSSLCertificatesRepository
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.omnibar.StandardizedLeadingIconFeatureToggle
+import com.duckduckgo.app.browser.sandbox.NoTabSandboxes
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.fire.store.TabVisitedSitesRepository
@@ -722,6 +724,28 @@ class TabDataRepositoryTest {
     }
 
     @Test
+    fun whenTabsAreDeletedThenTheyLeaveTheirSandboxes() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository(tabSandboxes = sandboxes)
+
+        testee.delete(TabEntity(tabId = "a", position = 0))
+        testee.deleteTabs(listOf("b"))
+
+        verify(sandboxes).leave("a")
+        verify(sandboxes).leave("b")
+    }
+
+    @Test
+    fun whenAllTabsAreDeletedThenOnlyPinnedTabsStaySandboxed() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository(pinnedTabs = pinned("pinned"), tabSandboxes = sandboxes)
+
+        testee.deleteAll()
+
+        verify(sandboxes).leaveAllExcept(setOf("pinned"))
+    }
+
+    @Test
     fun whenTabIsPinnedThenMarkDeletableDoesNothing() = runTest {
         val testee = tabDataRepository(pinnedTabs = pinned("tabid"))
         val tab = TabEntity(tabId = "tabid", position = 0)
@@ -1183,6 +1207,7 @@ class TabDataRepositoryTest {
         duckAiTabSessionRepository: DuckAiTabSessionRepository = mock(),
         pageTitleFetcher: PageTitleFetcher = mock(),
         pinnedTabs: PinnedTabs = NoPinnedTabs,
+        tabSandboxes: TabSandboxes = NoTabSandboxes,
     ): TabDataRepository {
         return TabDataRepository(
             dao,
@@ -1213,6 +1238,7 @@ class TabDataRepositoryTest {
             pageTitleFetcher,
             pageContextJSHelper,
             pinnedTabs = pinnedTabs,
+            tabSandboxes = tabSandboxes,
         )
     }
 

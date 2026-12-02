@@ -152,6 +152,9 @@ class BrowserMenuBottomSheet(
     val userAgentMenuItem: MenuItemView
         get() = binding.userAgentMenuItem
 
+    val sandboxMenuItem: MenuItemView
+        get() = binding.sandboxMenuItem
+
     val autofillMenuItem: MenuItemView
         get() = binding.autofillMenuItem
 
@@ -340,6 +343,7 @@ class BrowserMenuBottomSheet(
         findInPageMenuItem.isVisible = viewState.canFindInPage
         fullScreenMenuItem.isVisible = viewState.canFindInPage
         userAgentMenuItem.isVisible = viewState.canChangeBrowsingMode
+        sandboxMenuItem.isVisible = viewState.canChangeBrowsingMode
         addToHomeMenuItem.isVisible = viewState.addToHomeVisible && viewState.addToHomeEnabled
         privacyProtectionMenuItem.isVisible = viewState.canChangePrivacyProtection
         val privacyProtectionLabel = context.getText(

@@ -89,12 +89,15 @@ interface InlinePdfHandler {
      * @param browserMode the browser mode whose cookie jar authenticates the download — the caller passes
      *   its own (frozen) mode so the request carries the cookies of the tab the PDF was opened in.
      * @param isDesktop whether the tab is in desktop mode, so the request carries the same user agent as the tab.
+     * @param cookieProfile the WebView profile of a tab that has one of its own. When given, only that profile's
+     *   cookies are sent, and the cached copy is kept apart from copies fetched with other cookies.
      */
     suspend fun downloadToCache(
         url: String,
         forceRefresh: Boolean = false,
         browserMode: BrowserMode,
         isDesktop: Boolean,
+        cookieProfile: String? = null,
     ): PdfDownloadResult
 
     /**
@@ -176,9 +179,10 @@ class RealInlinePdfHandler @Inject constructor(
         forceRefresh: Boolean,
         browserMode: BrowserMode,
         isDesktop: Boolean,
+        cookieProfile: String?,
     ): PdfDownloadResult = withContext(dispatcherProvider.io()) {
         val fileName = extractFileName(url)
-        val prefix = "${url.hashCode()}-"
+        val prefix = "${(url + cookieProfile.orEmpty()).hashCode()}-"
         val targetFile = File(cacheDir, "$prefix${UUID.randomUUID()}-$fileName.part")
         try {
             abandonedDownloadsCleaned
@@ -194,8 +198,13 @@ class RealInlinePdfHandler @Inject constructor(
 
             // The Fire manager (ProfileStore-backed, @UiThread) resolves to null off-main until warmed,
             // so fall back to the main thread only in that cold case; getCookie itself is thread-safe.
-            val cookieManager = cookieManagerProvider.forMode(browserMode)
-                ?: withContext(dispatcherProvider.main()) { cookieManagerProvider.forMode(browserMode) }
+            val cookieManager = if (cookieProfile != null) {
+                cookieManagerProvider.forProfile(cookieProfile)
+                    ?: withContext(dispatcherProvider.main()) { cookieManagerProvider.forProfile(cookieProfile) }
+            } else {
+                cookieManagerProvider.forMode(browserMode)
+                    ?: withContext(dispatcherProvider.main()) { cookieManagerProvider.forMode(browserMode) }
+            }
             val cookie = cookieManager?.getCookie(url)
             if (cookie != null) {
                 requestBuilder.addHeader("Cookie", cookie)

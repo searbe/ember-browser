@@ -86,6 +86,8 @@ class Omnibar(
 
         fun onPaymentRequestPressed()
 
+        fun onSandboxPressed()
+
         fun onDuckChatButtonPressed(anchor: View)
 
         fun onDuckAISidebarButtonPressed()
@@ -459,6 +461,10 @@ class Omnibar(
                 binding.rootView.requestLayout()
             }
         }
+    }
+
+    fun setTabSandboxed(sandboxed: Boolean) {
+        omnibarView.setTabSandboxed(sandboxed)
     }
 
     fun setPaymentRequestState(state: PaymentRequestState) {

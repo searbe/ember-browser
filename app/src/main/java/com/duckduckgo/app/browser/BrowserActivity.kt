@@ -73,6 +73,7 @@ import com.duckduckgo.app.browser.nativeinput.NativeInputLaunch
 import com.duckduckgo.app.browser.omnibar.OmnibarEntryConverter
 import com.duckduckgo.app.browser.omnibar.OmnibarType
 import com.duckduckgo.app.browser.omnibar.applyAddressBarRebrandRadius
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.shortcut.ShortcutBuilder
 import com.duckduckgo.app.browser.state.IdleReturnLandingGate
 import com.duckduckgo.app.browser.state.ModeSwitchRecreateSignal
@@ -188,6 +189,9 @@ private fun BrowserLaunchSource.toDuckChatEntryPoint(): DuckChatEntryPoint? = wh
 @HasMemberInjections
 @InjectWith(ActivityScope::class)
 open class BrowserActivity : DuckDuckGoActivity() {
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     @Inject
     lateinit var settingsDataStore: SettingsDataStore
@@ -2191,6 +2195,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         sourceTabId: String?,
     ) {
         val newTabTransition = startNewTabTransition()
+        sourceTabId?.let { tabSandboxes.expectChildOf(it) }
         openMessageInNewTabJob =
             lifecycleScope.launch {
                 if (swipingTabsFeature.isEnabled) {

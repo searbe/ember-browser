@@ -35,6 +35,7 @@ data class DownloadEntity(
     val mimeType: String? = null,
     val userAgent: String? = null,
     val browserMode: String? = null,
+    val cookieProfile: String? = null,
     val resumeValidator: String? = null,
     val retryCount: Int = 0,
     val firstFailureAt: Long = 0,

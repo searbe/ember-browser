@@ -189,6 +189,7 @@ import com.duckduckgo.app.browser.print.CachedPdfPrintDocumentAdapter
 import com.duckduckgo.app.browser.print.PrintDocumentAdapterFactory
 import com.duckduckgo.app.browser.print.PrintInjector
 import com.duckduckgo.app.browser.progressbar.MainFrameCommitNavigationClient
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.shortcut.ShortcutBuilder
 import com.duckduckgo.app.browser.suggestredirect.RedirectSuggestion
@@ -817,6 +818,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var tabUserAgents: TabUserAgents
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     private lateinit var omnibar: Omnibar
 
@@ -1820,6 +1824,11 @@ class BrowserTabFragment :
         omnibar.configureBrowserMenuIcon(resId)
         browserNavigationBarIntegration.configureBrowserMenuIcon(resId)
         bottomSheetMenu?.render(viewState = browseMenuState)
+        bottomSheetMenu?.sandboxMenuItem?.let { item ->
+            val sandboxed = tabSandboxes.sandboxOf(tabId) != null
+            item.isVisible = item.isVisible && browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen && tabSandboxes.isSupported()
+            item.label(getString(if (sandboxed) R.string.sandboxMenuLeave else R.string.sandboxMenuEnter))
+        }
     }
 
     private fun launchBrowserMenu(addExtraDelay: Boolean = false) {
@@ -1914,6 +1923,9 @@ class BrowserTabFragment :
             }
             onMenuItemClicked(userAgentMenuItem) {
                 showUserAgentDialog()
+            }
+            onMenuItemClicked(sandboxMenuItem) {
+                if (tabSandboxes.sandboxOf(tabId) == null) enterSandbox() else confirmLeaveSandbox()
             }
             onMenuItemClicked(defaultBrowserMenuItem) {
                 viewModel.onSetDefaultBrowserSelected()
@@ -2743,6 +2755,48 @@ class BrowserTabFragment :
     fun submitQuery(query: String) {
         nativeInputManager.hideNativeInput(animate = false, isNavigation = true)
         viewModel.onUserSubmittedQuery(query)
+    }
+
+    /**
+     * The sandbox this tab's WebView belongs in, if any. A tab opened by another tab joins its opener's sandbox.
+     */
+    private fun tabSandbox(): String? {
+        if (browserMode != BrowserMode.REGULAR) return null
+        if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
+        return tabSandboxes.sandboxOf(tabId)
+    }
+
+    private fun enterSandbox() {
+        tabSandboxes.enter(tabId)
+        reloadInNewWebView()
+        binding.rootView.makeSnackbarWithNoBottomInset(getString(R.string.sandboxEnteredMessage), Snackbar.LENGTH_LONG).show()
+    }
+
+    private fun confirmLeaveSandbox() {
+        TextAlertDialogBuilder(requireContext())
+            .setTitle(R.string.sandboxLeaveDialogTitle)
+            .setMessage(R.string.sandboxLeaveDialogMessage)
+            .setPositiveButton(R.string.sandboxLeaveDialogConfirm)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : TextAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked() {
+                        tabSandboxes.leave(tabId)
+                        reloadInNewWebView()
+                        tabSandboxes.cleanUp()
+                    }
+                },
+            ).show()
+    }
+
+    /**
+     * A WebView's storage profile is fixed when it is created, so moving the tab in or out of a sandbox means a
+     * new WebView. The page is loaded again; the tab's back and forward history does not carry over.
+     */
+    private fun reloadInNewWebView() {
+        val url = webView?.url
+        resetWebView()
+        if (!url.isNullOrBlank() && url != "about:blank") navigate(url, emptyMap())
     }
 
     private fun tabUserAgentOverride(): String? =
@@ -4289,6 +4343,10 @@ class BrowserTabFragment :
                     onOmnibarPaymentRequestPressed()
                 }
 
+                override fun onSandboxPressed() {
+                    confirmLeaveSandbox()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4460,10 +4518,16 @@ class BrowserTabFragment :
                     true,
                 ).findViewById<DuckDuckGoWebView>(R.id.browserWebView)
 
+        // Before any profile is loaded: a sandbox left behind by a closed tab can only be removed while unloaded.
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
+
         webView?.let {
-            val bindResult = webViewModeInitializer.bind(it, browserMode)
+            val sandbox = tabSandbox()
+            val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
+            omnibar.setTabSandboxed(sandbox != null)
             if (bindResult.isFailure) {
-                if (browserMode != BrowserMode.REGULAR) {
+                // A tab that was promised storage of its own must not quietly fall back to the shared one.
+                if (browserMode != BrowserMode.REGULAR || sandbox != null) {
                     bindResult.exceptionOrNull()?.message?.let { message ->
                         logcat(ERROR) { message }
                     }
@@ -5575,6 +5639,7 @@ class BrowserTabFragment :
         privacyProSkippedOnboardingBottomSheet?.dismiss()
         browserAutofill.removeJsInterface()
         destroyWebView()
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
         webViewClient.destroy()
         super.onDestroy()
     }
@@ -5609,6 +5674,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {
@@ -5628,6 +5694,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {

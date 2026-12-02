@@ -75,6 +75,8 @@ class InlinePdfHandlerTest {
 
     private val cookieManagerProvider = object : CookieManagerProvider {
         override fun forMode(mode: BrowserMode): CookieManager? = null
+
+        override fun forProfile(profileName: String): CookieManager? = null
     }
 
     @Before
@@ -414,6 +416,8 @@ class InlinePdfHandlerTest {
         whenever(mockCookieManager.getCookie(any())).thenReturn("session=abc123")
         val cookieAwareProvider = object : CookieManagerProvider {
             override fun forMode(mode: BrowserMode): CookieManager = mockCookieManager
+
+            override fun forProfile(profileName: String): CookieManager? = null
         }
         val handlerWithCookies = RealInlinePdfHandler(
             context = InstrumentationRegistry.getInstrumentation().targetContext,
@@ -439,6 +443,35 @@ class InlinePdfHandlerTest {
     }
 
     @Test
+    fun whenTabHasItsOwnProfileThenOnlyThatProfilesCookiesAreSent() = runTest {
+        val sharedCookies: CookieManager = mock()
+        whenever(sharedCookies.getCookie(any())).thenReturn("shared=1")
+        val profileCookies: CookieManager = mock()
+        whenever(profileCookies.getCookie(any())).thenReturn("sandbox=1")
+        val provider = object : CookieManagerProvider {
+            override fun forMode(mode: BrowserMode): CookieManager = sharedCookies
+
+            override fun forProfile(profileName: String): CookieManager? = if (profileName == "sandbox-a") profileCookies else null
+        }
+        val handler = RealInlinePdfHandler(
+            context = InstrumentationRegistry.getInstrumentation().targetContext,
+            okHttpClient = OkHttpClient(),
+            cookieManagerProvider = provider,
+            dispatcherProvider = coroutineTestRule.testDispatcherProvider,
+            userAgentProvider = userAgentProvider,
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write("%PDF-1.4 a".toByteArray())))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write("%PDF-1.4 b".toByteArray())))
+        val url = server.url("/sandboxed.pdf").toString()
+
+        handler.downloadToCache(url, browserMode = BrowserMode.REGULAR, isDesktop = false, cookieProfile = "sandbox-a")
+        handler.downloadToCache(url, browserMode = BrowserMode.REGULAR, isDesktop = false, cookieProfile = "sandbox-gone")
+
+        assertEquals("sandbox=1", server.takeRequest().getHeader("Cookie"))
+        assertNull(server.takeRequest().getHeader("Cookie"))
+    }
+
+    @Test
     fun whenFireCookieResolvableOnlyOnMainThreadThenStillForwardedAsHeader() = runTest {
         val mockCookieManager: CookieManager = mock()
         whenever(mockCookieManager.getCookie(any())).thenReturn("session=abc123")
@@ -450,6 +483,8 @@ class InlinePdfHandlerTest {
         val mainThreadOnlyProvider = object : CookieManagerProvider {
             override fun forMode(mode: BrowserMode): CookieManager? =
                 if (Thread.currentThread().name.contains("pdf-test-main")) mockCookieManager else null
+
+            override fun forProfile(profileName: String): CookieManager? = null
         }
         val dispatchers = object : DispatcherProvider {
             override fun io(): CoroutineDispatcher = ioExecutor.asCoroutineDispatcher()

@@ -115,4 +115,11 @@
     <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
     <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
     <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
+    <string name="sandboxMenuEnter" instruction="Menu item that gives the current tab its own cookies and storage, kept apart from other tabs and deleted when the tab closes">Sandbox This Tab</string>
+    <string name="sandboxMenuLeave" instruction="Menu item that takes the current tab out of its sandbox">Leave Sandbox</string>
+    <string name="sandboxButtonContentDescription" instruction="Accessibility label of the address bar button shown while a tab is sandboxed. Tapping it offers to leave the sandbox">This tab is sandboxed</string>
+    <string name="sandboxEnteredMessage" instruction="Message shown after a tab is sandboxed">This tab now has its own cookies and storage. They are deleted when it closes.</string>
+    <string name="sandboxLeaveDialogTitle" instruction="Title of the dialog confirming that the tab should leave its sandbox">Leave the sandbox?</string>
+    <string name="sandboxLeaveDialogMessage" instruction="Explains what leaving the sandbox does">The cookies and storage this tab collected are deleted, and the page reloads with the ones your other tabs share.</string>
+    <string name="sandboxLeaveDialogConfirm" instruction="Button that confirms leaving the sandbox">Leave</string>
 </resources>

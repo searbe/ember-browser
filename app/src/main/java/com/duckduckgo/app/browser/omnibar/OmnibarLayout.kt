@@ -344,6 +344,8 @@ class OmnibarLayout @JvmOverloads constructor(
     private val paymentRequestButton: ImageView by lazy { findViewById(R.id.paymentRequestButton) }
     private var paymentRequestState = PaymentRequestState.HIDDEN
     private var paymentRequestButtonAllowed = false
+    private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
+    private var tabSandboxed = false
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -536,6 +538,9 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         paymentRequestButton.setOnClickListener {
             omnibarItemPressedListener?.onPaymentRequestPressed()
+        }
+        sandboxButton.setOnClickListener {
+            omnibarItemPressedListener?.onSandboxPressed()
         }
         duckAIHeader.setOnClickListener {
             viewModel.onDuckAiHeaderClicked()
@@ -765,7 +770,13 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
     }
 
+    override fun setTabSandboxed(sandboxed: Boolean) {
+        tabSandboxed = sandboxed
+        renderPaymentRequestButton()
+    }
+
     private fun renderPaymentRequestButton() {
+        sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
         val enabled = paymentRequestState == PaymentRequestState.ENABLED
         paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
         paymentRequestButton.setImageResource(if (enabled) R.drawable.ic_pay_solid_24 else R.drawable.ic_pay_24)

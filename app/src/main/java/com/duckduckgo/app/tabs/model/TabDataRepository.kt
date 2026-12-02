@@ -23,6 +23,7 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.distinctUntilChanged
 import com.duckduckgo.adclick.api.AdClickManager
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.di.AppCoroutineScope
@@ -82,6 +83,7 @@ class TabDataRepository(
     private val pageTitleFetcher: PageTitleFetcher,
     private val pageContextJSHelper: DuckAiPageContextLifecycle,
     private val pinnedTabs: PinnedTabs,
+    private val tabSandboxes: TabSandboxes,
 ) : TabRepository, TabAtomicOperations {
 
     override val liveTabs: LiveData<List<TabEntity>> = tabsDao.liveTabs().distinctUntilChanged()
@@ -378,6 +380,7 @@ class TabDataRepository(
             tabsDao.deleteTabAndUpdateSelection(tab)
             lastUpdatedTabState.remove(tab.tabId)
         }
+        tabSandboxes.leave(tab.tabId)
         siteData.remove(tab.tabId)
         tabVisitedSitesRepository.clearTab(tab.tabId)
         nativeInputStatePublisher.clearTab(tab.tabId)
@@ -429,6 +432,7 @@ class TabDataRepository(
 
     private fun clearAllSiteData(tabIds: List<String>) {
         tabIds.forEach { tabId ->
+            tabSandboxes.leave(tabId)
             webViewSessionStorage.deleteSession(tabId)
             adClickManager.clearTabId(tabId)
             deleteOldPreviewImages(tabId)
@@ -515,6 +519,7 @@ class TabDataRepository(
             }
         }
         if (pinned) return
+        tabSandboxes.leave(tabId)
         tabVisitedSitesRepository.clearTab(tabId)
         nativeInputStatePublisher.clearTab(tabId)
         pageContextJSHelper.clearTab(tabId)
@@ -524,6 +529,7 @@ class TabDataRepository(
         logcat(INFO) { "Deleting tabs right now" }
         pageContextJSHelper.clearAll()
         val pinned = pinnedTabs.pinnedTabIds.value
+        tabSandboxes.leaveAllExcept(pinned)
         if (pinned.isEmpty()) {
             tabsDao.deleteAllTabs()
         } else {

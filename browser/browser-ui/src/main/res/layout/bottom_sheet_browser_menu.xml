@@ -219,6 +219,15 @@
                 app:primaryText="@string/browserMenuUserAgent" />
 
             <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/sandboxMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_sandbox_menu_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuSandbox" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
                 android:id="@+id/openInAppMenuItem"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

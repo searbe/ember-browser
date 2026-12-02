@@ -26,6 +26,13 @@ interface CookieManagerProvider {
      * tab/activity's frozen mode for WebView-bound work, or the mode carried with a deferred request.
      */
     fun forMode(mode: BrowserMode): CookieManager?
+
+    /**
+     * Returns the [CookieManager] of the WebView profile called [profileName], for work that belongs to a tab
+     * with a profile of its own. Null if the profile does not exist (any more), or when called off the main
+     * thread before the profile has been looked up once. Never falls back to another profile's cookies.
+     */
+    fun forProfile(profileName: String): CookieManager?
 }
 
 /**
