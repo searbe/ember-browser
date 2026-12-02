@@ -99,6 +99,6 @@
     <string name="syncAfterDeviceTransferDaxDialogDescription"><![CDATA[Want to keep your data in sync across your other devices?<br/><br/>Sync &amp; Backup syncs bookmarks, autofill data, and Duck.ai chats with end-to-end encryption.]]></string>
     <string name="syncAfterDeviceTransferDaxDialogPrimaryCta" instruction="Button that opens the screen to set up Sync and Backup">Turn On Sync &amp; Backup</string>
 
-    <string name="duckAiHomeButtonContentDescription" instruction="Button in a Duck.ai chat that opens a new tab to search">Home</string>
+    <string name="duckAiHomeButtonContentDescription" instruction="Button in a Duck.ai chat that opens a new tab to search">Back</string>
 
 </resources>
