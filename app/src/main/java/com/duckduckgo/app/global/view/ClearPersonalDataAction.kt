@@ -26,6 +26,7 @@ import com.duckduckgo.app.browser.api.WebViewCapabilityChecker
 import com.duckduckgo.app.browser.api.WebViewCapabilityChecker.WebViewCapability.DeleteBrowsingData
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
 import com.duckduckgo.app.browser.customtabs.CustomTabActivity
+import com.duckduckgo.app.browser.payments.PaymentRequestSites
 import com.duckduckgo.app.fire.AppCacheClearer
 import com.duckduckgo.app.fire.FireActivity
 import com.duckduckgo.app.fire.SiteDataCleaner
@@ -137,6 +138,7 @@ class ClearPersonalDataAction(
     duckAiHostProvider: DuckAiHostProvider,
     private val siteDataCleaner: SiteDataCleaner,
     private val sitePreferencesDataClearer: SitePreferencesDataClearer,
+    private val paymentRequestSites: PaymentRequestSites,
 ) : ClearDataAction {
 
     override fun killAndRestartProcess(notifyDataCleared: Boolean, enableTransitionAnimation: Boolean, deletedTabCount: Int, query: String?) {
@@ -232,6 +234,7 @@ class ClearPersonalDataAction(
             // Raw fireproof hosts (not eTLD+1) to match full fire (only the exact fireproofed host keeps its permissions)
             sitePermissionsManager.clearForDomainsButFireproof(domains, fireproofHosts)
             sitePreferencesDataClearer.clear(domainsToClear)
+            paymentRequestSites.clear(domainsToClear.toSet())
 
             ClearDataResult.Success
         } catch (e: CancellationException) {
@@ -250,6 +253,7 @@ class ClearPersonalDataAction(
         cookieManager.flush()
         sitePermissionsManager.clearAllButFireproof(fireproofEntities.map { it.domain })
         sitePreferencesDataClearer.clearAllButFireproofed(fireproofEntities.map { it.domain }.toSet())
+        paymentRequestSites.clearAllExcept(fireproofEntities.map { it.domain }.toSet())
         thirdPartyCookieManager.clearAllData()
     }
 

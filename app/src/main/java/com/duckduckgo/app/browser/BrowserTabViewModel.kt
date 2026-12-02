@@ -2212,6 +2212,20 @@ class BrowserTabViewModel @Inject constructor(
         browserViewState.value = currentState.copy(isFullScreen = false)
     }
 
+    fun onPageFullScreenSelected() {
+        browserViewState.value = currentBrowserViewState().copy(isPageFullScreen = true)
+    }
+
+    /**
+     * @return true if the page was full screen and has now left it
+     */
+    fun exitPageFullScreen(): Boolean {
+        val currentState = currentBrowserViewState()
+        if (!currentState.isPageFullScreen) return false
+        browserViewState.value = currentState.copy(isPageFullScreen = false)
+        return true
+    }
+
     /*
      * This method shouldn't be called from outside the ViewModel.
      * Calling this method when an error page is shown might cause unexpected issues, if said error page is a consequence

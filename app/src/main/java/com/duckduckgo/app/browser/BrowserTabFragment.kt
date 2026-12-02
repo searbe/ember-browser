@@ -179,6 +179,7 @@ import com.duckduckgo.app.browser.omnibar.Omnibar.ViewMode.*
 import com.duckduckgo.app.browser.omnibar.OmnibarType
 import com.duckduckgo.app.browser.omnibar.QueryOrigin
 import com.duckduckgo.app.browser.omnibar.toBrowserViewMode
+import com.duckduckgo.app.browser.payments.PaymentRequestController
 import com.duckduckgo.app.browser.pdf.BubbleTooltipDrawable
 import com.duckduckgo.app.browser.pdf.DdgPdfViewerFragment
 import com.duckduckgo.app.browser.pdf.PdfDownloadTooltipPopup
@@ -807,6 +808,9 @@ class BrowserTabFragment :
     private val binding: FragmentBrowserTabBinding by viewBinding()
 
     private lateinit var browserNavigationBarIntegration: BrowserNavigationBarViewIntegration
+
+    @Inject
+    lateinit var paymentRequestController: PaymentRequestController
 
     private lateinit var omnibar: Omnibar
 
@@ -1928,6 +1932,9 @@ class BrowserTabFragment :
             onMenuItemClicked(printPageMenuItem) {
                 viewModel.onPrintSelected()
             }
+            onMenuItemClicked(fullScreenMenuItem) {
+                viewModel.onPageFullScreenSelected()
+            }
             onMenuItemClicked(autofillMenuItem) {
                 pixel.fire(AppPixelName.MENU_ACTION_AUTOFILL_PRESSED)
                 pixel.fire(AppPixelName.SHEET_MENU_PASSWORDS)
@@ -2729,10 +2736,20 @@ class BrowserTabFragment :
         viewModel.onUserSubmittedQuery(query)
     }
 
+    private fun onOmnibarPaymentRequestPressed() {
+        val webView = webView ?: return
+        val host = webView.url?.toUri()?.host ?: return
+        val enabled = paymentRequestController.toggle(webView) ?: return
+        val message = if (enabled) R.string.paymentRequestEnabledMessage else R.string.paymentRequestDisabledMessage
+        binding.rootView.makeSnackbarWithNoBottomInset(getString(message, host), Snackbar.LENGTH_LONG).show()
+        webView.reload()
+    }
+
     private fun navigate(
         url: String,
         headers: Map<String, String>,
     ) {
+        webView?.let { paymentRequestController.onMainFrameNavigation(it, url) }
         clientBrandHintProvider.setOn(webView?.safeSettings, url)
         hideKeyboard()
         omnibar.hideFindInPage()
@@ -4223,6 +4240,10 @@ class BrowserTabFragment :
                     onOmnibarVoiceSearchPressed()
                 }
 
+                override fun onPaymentRequestPressed() {
+                    onOmnibarPaymentRequestPressed()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4492,6 +4513,7 @@ class BrowserTabFragment :
             )
             configureWebViewForBlobDownload(it)
             configureWebViewForClipboard(it)
+            configureWebViewForPaymentRequests(it)
             lifecycleScope.launch {
                 webViewCompatTestHelper.configureWebViewForWebViewCompatTest(
                     it,
@@ -4727,6 +4749,16 @@ class BrowserTabFragment :
         withContext(dispatchers.io()) { webViewBlobDownloadFeature.self().isEnabled() } &&
             webViewCapabilityChecker.isSupported(WebViewCapability.WebMessageListener) &&
             webViewCapabilityChecker.isSupported(WebViewCapability.DocumentStartJavaScript)
+
+    private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
+        webViewClient.paymentRequests = paymentRequestController
+        viewLifecycleOwner.lifecycleScope.launch(dispatchers.main()) {
+            paymentRequestController.attach(webView)
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            paymentRequestController.state.collect { omnibar.setPaymentRequestState(it) }
+        }
+    }
 
     private fun configureWebViewForClipboard(webView: DuckDuckGoWebView) {
         lifecycleScope.launch(dispatchers.main()) {
@@ -5458,6 +5490,7 @@ class BrowserTabFragment :
             viewModel.onBackInteraction()
             return true
         }
+        if (viewModel.exitPageFullScreen()) return true
         if (isPdfVisible()) {
             hidePdf()
             val currentUrl = webView?.url
@@ -6459,12 +6492,11 @@ class BrowserTabFragment :
 
         private fun renderFullscreenMode(viewState: BrowserViewState) {
             if (!this@BrowserTabFragment.isVisible) return
-            activity?.isImmersiveModeEnabled()?.let {
-                if (viewState.isFullScreen) {
-                    if (!it) goFullScreen()
-                } else {
-                    if (it) exitFullScreen()
-                }
+            val immersive = activity?.isImmersiveModeEnabled() ?: return
+            when {
+                viewState.isFullScreen -> if (!immersive) goFullScreen() else showVideoOverPageFullScreen()
+                viewState.isPageFullScreen -> if (!immersive) goPageFullScreen() else hideVideoContainer()
+                immersive -> exitFullScreen()
             }
         }
 
@@ -6818,10 +6850,26 @@ class BrowserTabFragment :
             showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
         }
 
-        private fun exitFullScreen() {
-            omnibar.show()
+        private fun goPageFullScreen() {
+            omnibar.hideForFullScreen()
+            browserNavigationBarIntegration.setHiddenForFullScreen(true)
+            (activity as? DuckDuckGoActivity)?.toggleFullScreen()
+            showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
+        }
+
+        private fun showVideoOverPageFullScreen() {
+            binding.webViewFullScreenContainer.show()
+        }
+
+        private fun hideVideoContainer() {
             binding.webViewFullScreenContainer.removeAllViews()
             binding.webViewFullScreenContainer.gone()
+        }
+
+        private fun exitFullScreen() {
+            omnibar.showAfterFullScreen()
+            browserNavigationBarIntegration.setHiddenForFullScreen(false)
+            hideVideoContainer()
             (activity as? DuckDuckGoActivity)?.toggleFullScreen()
             binding.focusDummy.requestFocus()
         }

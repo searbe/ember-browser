@@ -69,6 +69,20 @@
             app:layout_constraintTop_toTopOf="parent" />
 
         <ImageView
+            android:id="@+id/pin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/tabPinContentDescription"
+            android:padding="@dimen/keyline_2"
+            android:src="@drawable/ic_pin_16"
+            android:background="@drawable/selectable_circular_ripple"
+            android:visibility="gone"
+            app:tint="?attr/daxColorPrimaryIcon"
+            app:layout_constraintEnd_toStartOf="@id/close"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageView
             android:id="@+id/selectionIndicator"
             android:contentDescription="@string/tabNotSelectedIndicator"
             android:padding="@dimen/keyline_2"
@@ -91,7 +105,7 @@
             android:lines="1"
             android:textIsSelectable="false"
             android:breakStrategy="simple"
-            app:layout_constraintEnd_toStartOf="@id/selectionIndicator"
+            app:layout_constraintEnd_toStartOf="@id/pin"
             app:layout_constraintStart_toEndOf="@id/favicon"
             app:layout_constraintTop_toTopOf="parent"
             app:typography="h3"

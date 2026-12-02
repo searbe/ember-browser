@@ -519,6 +519,10 @@ class TabSwitcherActivity :
                 onTabDraggingFinished = this::onTabDraggingFinished,
             )
 
+        tabTouchHelper.isSwipeAllowed = { position ->
+            tabsAdapter.getTabSwitcherItem(position)?.let { !tabsAdapter.isPinned(it.id) } ?: true
+        }
+
         val swipeListener = ItemTouchHelper(tabTouchHelper)
         swipeListener.attachToRecyclerView(tabsRecycler)
 
@@ -752,6 +756,12 @@ class TabSwitcherActivity :
                 tabTouchHelper.mode = it.mode
 
                 invalidateOptionsMenu()
+            }
+        }
+
+        lifecycleScope.launch {
+            viewModel.pinnedTabsState.flowWithLifecycle(lifecycle).collect { (pinnedTabIds, isPinningEnabled) ->
+                tabsAdapter.updatePinnedTabs(pinnedTabIds, isPinningEnabled)
             }
         }
 
@@ -1114,6 +1124,10 @@ class TabSwitcherActivity :
 
     override fun onTabSelected(tabId: String) {
         launch { viewModel.onTabSelected(tabId) }
+    }
+
+    override fun onTabPinToggled(tabId: String) {
+        viewModel.onTabPinToggled(tabId)
     }
 
     override fun onTabDeleted(

@@ -28,6 +28,7 @@ import com.duckduckgo.app.browser.omnibar.Omnibar.NativeInputLaunchListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.TextListener
 import com.duckduckgo.app.browser.omnibar.model.Decoration
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.common.ui.view.KeyboardAwareEditText
 
 interface OmnibarView {
@@ -56,6 +57,7 @@ interface OmnibarView {
     )
     fun setMenuIcon(@DrawableRes resId: Int)
     fun setMenuHighlighted(highlighted: Boolean)
+    fun setPaymentRequestState(state: PaymentRequestState)
     fun show()
     fun gone()
 }

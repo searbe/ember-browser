@@ -876,6 +876,7 @@ class BrowserTabViewModelTest {
                     fireproofWebsiteDao,
                     coroutineRule.testDispatcherProvider,
                     lazyFaviconManager,
+                    pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
                 )
 
             whenever(mockDuckPlayer.observeUserPreferences()).thenReturn(flowOf(UserPreferences(false, Disabled)))
@@ -1018,6 +1019,7 @@ class BrowserTabViewModelTest {
                 fireproofWebsiteDao,
                 coroutineRule.testDispatcherProvider,
                 lazyFaviconManager,
+                pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
             )
 
         testee =

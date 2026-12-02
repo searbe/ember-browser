@@ -96,6 +96,7 @@ import com.duckduckgo.app.browser.omnibar.model.Decoration.Mode
 import com.duckduckgo.app.browser.omnibar.model.Decoration.PrivacyShieldChanged
 import com.duckduckgo.app.browser.omnibar.model.Decoration.QueueCookiesAnimation
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.app.browser.progressbar.PageLoadProgressBar
 import com.duckduckgo.app.clipboard.ClipboardInteractor
 import com.duckduckgo.app.global.view.renderIfChanged
@@ -340,6 +341,9 @@ class OmnibarLayout @JvmOverloads constructor(
     internal val fireIconImageView: ImageView by lazy { findViewById(R.id.fireIconImageView) }
     internal val placeholder: View by lazy { findViewById(R.id.placeholder) }
     internal val voiceSearchButton: ImageView by lazy { findViewById(R.id.voiceSearchButton) }
+    private val paymentRequestButton: ImageView by lazy { findViewById(R.id.paymentRequestButton) }
+    private var paymentRequestState = PaymentRequestState.HIDDEN
+    private var paymentRequestButtonAllowed = false
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -529,6 +533,9 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         voiceSearchButton.setOnClickListener {
             omnibarItemPressedListener?.onVoiceSearchPressed()
+        }
+        paymentRequestButton.setOnClickListener {
+            omnibarItemPressedListener?.onPaymentRequestPressed()
         }
         duckAIHeader.setOnClickListener {
             viewModel.onDuckAiHeaderClicked()
@@ -753,6 +760,20 @@ class OmnibarLayout @JvmOverloads constructor(
         }
     }
 
+    override fun setPaymentRequestState(state: PaymentRequestState) {
+        paymentRequestState = state
+        renderPaymentRequestButton()
+    }
+
+    private fun renderPaymentRequestButton() {
+        val enabled = paymentRequestState == PaymentRequestState.ENABLED
+        paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
+        paymentRequestButton.setImageResource(if (enabled) R.drawable.ic_pay_solid_24 else R.drawable.ic_pay_24)
+        paymentRequestButton.contentDescription = context.getString(
+            if (enabled) R.string.paymentRequestDisableContentDescription else R.string.paymentRequestEnableContentDescription,
+        )
+    }
+
     fun renderButtons(viewState: ViewState) {
         val newTransitionState =
             TransitionState(
@@ -782,6 +803,10 @@ class OmnibarLayout @JvmOverloads constructor(
         }
 
         voiceSearchButton.isVisible = viewState.showVoiceSearch
+        val showsPageAddress = viewState.leadingIconState == OmnibarLayoutViewModel.LeadingIconState.PrivacyShield ||
+            viewState.leadingIconState == OmnibarLayoutViewModel.LeadingIconState.Globe
+        paymentRequestButtonAllowed = viewState.viewMode is ViewMode.Browser && !viewState.showFindInPage && showsPageAddress
+        renderPaymentRequestButton()
         tabsMenu.isVisible = newTransitionState.showTabsMenu
         // The fire/+ slot is shared: in a Duck.ai chat the + icon takes over from fire as the
         // leading action, but only when the native chat input is enabled. Users with the

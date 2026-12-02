@@ -99,4 +99,10 @@
     <string name="syncAfterDeviceTransferDaxDialogDescription"><![CDATA[Want to keep your data in sync across your other devices?<br/><br/>Sync &amp; Backup syncs bookmarks, autofill data, and Duck.ai chats with end-to-end encryption.]]></string>
     <string name="syncAfterDeviceTransferDaxDialogPrimaryCta" instruction="Button that opens the screen to set up Sync and Backup">Turn On Sync &amp; Backup</string>
 
+    <string name="tabPinContentDescription" instruction="Accessibility label of the button that pins a tab so it cannot be closed">Pin tab</string>
+    <string name="tabUnpinContentDescription" instruction="Accessibility label of the button that unpins a pinned tab">Unpin tab</string>
+    <string name="paymentRequestEnableContentDescription" instruction="Accessibility label of the address bar button that turns on payment apps such as Google Pay for the current website">Allow payment apps on this site</string>
+    <string name="paymentRequestDisableContentDescription" instruction="Accessibility label of the address bar button that turns off payment apps such as Google Pay for the current website">Stop allowing payment apps on this site</string>
+    <string name="paymentRequestEnabledMessage" instruction="Message shown after the user allows payment apps such as Google Pay on a website. %1$s is the website domain">Payment apps such as Google Pay are now allowed on %1$s</string>
+    <string name="paymentRequestDisabledMessage" instruction="Message shown after the user stops allowing payment apps such as Google Pay on a website. %1$s is the website domain">Payment apps are no longer allowed on %1$s</string>
 </resources>

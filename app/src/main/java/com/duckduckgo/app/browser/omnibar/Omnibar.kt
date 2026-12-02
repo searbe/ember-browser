@@ -23,6 +23,7 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.doOnLayout
 import androidx.core.view.postDelayed
 import androidx.core.view.updateLayoutParams
 import com.airbnb.lottie.LottieAnimationView
@@ -35,6 +36,7 @@ import com.duckduckgo.app.browser.omnibar.model.Decoration.DisableVoiceSearch
 import com.duckduckgo.app.browser.omnibar.model.Decoration.HighlightOmnibarItem
 import com.duckduckgo.app.browser.omnibar.model.Decoration.Mode
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.app.browser.viewstate.BrowserViewState
 import com.duckduckgo.app.browser.viewstate.FindInPageViewState
 import com.duckduckgo.app.browser.viewstate.LoadingViewState
@@ -81,6 +83,8 @@ class Omnibar(
         fun onCustomTabPrivacyDashboardPressed()
 
         fun onVoiceSearchPressed()
+
+        fun onPaymentRequestPressed()
 
         fun onDuckChatButtonPressed(anchor: View)
 
@@ -424,6 +428,37 @@ class Omnibar(
 
     fun hide() {
         omnibarView.gone()
+    }
+
+    /**
+     * Hides the omnibar and gives its space to the page. A gone view is not laid out again, so a top omnibar would
+     * otherwise leave its old height reserved above the browser container.
+     */
+    fun hideForFullScreen() {
+        val view = omnibarView as View
+        view.gone()
+        if (omnibarType != OmnibarType.SINGLE_BOTTOM) {
+            view.offsetTopAndBottom(-view.bottom)
+        }
+        binding.rootView.dispatchDependentViewsChanged(view)
+        binding.rootView.requestLayout()
+    }
+
+    /**
+     * Undoes [hideForFullScreen]. The views that depend on the omnibar are told again once it has been laid out,
+     * because they read its position.
+     */
+    fun showAfterFullScreen() {
+        val view = omnibarView as View
+        view.show()
+        view.doOnLayout {
+            binding.rootView.dispatchDependentViewsChanged(view)
+            binding.rootView.requestLayout()
+        }
+    }
+
+    fun setPaymentRequestState(state: PaymentRequestState) {
+        omnibarView.setPaymentRequestState(state)
     }
 
     fun voiceSearchDisabled(url: String?) {

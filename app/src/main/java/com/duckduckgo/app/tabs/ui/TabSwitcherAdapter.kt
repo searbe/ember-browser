@@ -74,6 +74,7 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Compa
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.TabViewHolder
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
+import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.NormalTab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.SelectableTab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_DEFAULT_ALPHA
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_NO_REPLACE_ALPHA
@@ -122,6 +123,8 @@ class TabSwitcherAdapter(
     var isFullUrlEnabled: Boolean = true
 
     private var layoutType: LayoutType = GRID
+    private var pinnedTabIds: Set<String> = emptySet()
+    private var isPinningEnabled: Boolean = false
     private var onAnimationTileCloseClickListener: (() -> Unit)? = null
 
     private val differ = AsyncListDiffer(this, TabSwitcherItemDiffCallback(isDragging = { isDragging }))
@@ -240,6 +243,39 @@ class TabSwitcherAdapter(
         }
     }
 
+    @SuppressLint("NotifyDataSetChanged")
+    fun updatePinnedTabs(pinnedTabIds: Set<String>, isPinningEnabled: Boolean) {
+        if (this.pinnedTabIds == pinnedTabIds && this.isPinningEnabled == isPinningEnabled) return
+        this.pinnedTabIds = pinnedTabIds
+        this.isPinningEnabled = isPinningEnabled
+        notifyDataSetChanged()
+    }
+
+    fun isPinned(tabId: String): Boolean = isPinningEnabled && tabId in pinnedTabIds
+
+    private fun bindPin(holder: TabViewHolder, tab: Tab) {
+        val pin = holder.rootView.findViewById<ImageView>(R.id.pin) ?: return
+        val canPin = isPinningEnabled && tab is NormalTab && !tab.isNewTabPage
+        when {
+            // Keeps its width so the title still ends before the selection indicator.
+            tab is SelectableTab -> pin.hide()
+            !canPin -> pin.gone()
+            else -> {
+                val pinned = tab.id in pinnedTabIds
+                pin.setImageResource(if (pinned) R.drawable.ic_pin_solid_16 else R.drawable.ic_pin_16)
+                pin.contentDescription = pin.resources.getString(
+                    if (pinned) R.string.tabUnpinContentDescription else R.string.tabPinContentDescription,
+                )
+                pin.setOnClickListener { itemClickListener.onTabPinToggled(tab.id) }
+                pin.show()
+                if (pinned) {
+                    holder.close.isClickable = false
+                    holder.close.gone()
+                }
+            }
+        }
+    }
+
     @VisibleForTesting
     fun createCloseClickListener(
         bindingAdapterPosition: () -> Int,
@@ -263,6 +299,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -279,6 +316,7 @@ class TabSwitcherAdapter(
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -295,6 +333,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -311,6 +350,7 @@ class TabSwitcherAdapter(
         holder.favicon.setImageResource(CommonR.drawable.ic_duck_ai_color_24)
         updateUnreadIndicator(holder, tab.tabEntity)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },

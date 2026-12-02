@@ -162,6 +162,9 @@ abstract class TabsDao {
         }
     }
 
+    @Query("select tabId from tabs where tabId not in (:keptTabIds)")
+    abstract fun tabIdsExcept(keptTabIds: List<String>): List<String>
+
     @Query("delete from tabs")
     abstract fun deleteAllTabs()
 

@@ -26,4 +26,5 @@
     <string name="browserMenuSendInternalFeedback">Send Internal Feedback</string>
     <string name="chatMenuPopupChat">Chat</string>
     <string name="chatMenuPopupImage">Image</string>
+    <string name="browserMenuFullScreen" instruction="Menu item that hides the address bar and system bars so the web page fills the screen">Go Full Screen</string>
 </resources>
