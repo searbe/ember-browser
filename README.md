@@ -1,3 +1,24 @@
+# Ember
+
+Ember is a personal fork of the [DuckDuckGo Android browser](https://github.com/duckduckgo/Android).
+It is not made or endorsed by DuckDuckGo. It keeps DuckDuckGo's Apache 2.0 licence
+([LICENSE](LICENSE)) and tracks upstream `develop`.
+
+What this fork changes:
+
+- **Downloads:** pause and resume, automatic retry, progress details, sorting, filtering and multi-select.
+- **Tabs:** pin a tab so nothing closes it, including the Fire Button.
+- **Full screen:** "Go Full Screen" in the browser menu.
+- **Payment apps:** Google Pay on websites, off until you turn it on for a site.
+- **Viewport:** the page is resized once, not on every frame, when the toolbars hide or show.
+- **Look:** its own icon set and launcher icon. The sources are in [design/](design/README.md).
+
+The app still uses DuckDuckGo's search and services, and most text inside it still says DuckDuckGo.
+
+DuckDuckGo's own README follows.
+
+---
+
 # DuckDuckGo Android
 
 Welcome to our android application. We are excited to engage the community in development, see [CONTRIBUTING.md](CONTRIBUTING.md).
