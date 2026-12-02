@@ -23,7 +23,7 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.view.doOnLayout
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.postDelayed
 import androidx.core.view.updateLayoutParams
 import com.airbnb.lottie.LottieAnimationView
@@ -445,15 +445,19 @@ class Omnibar(
     }
 
     /**
-     * Undoes [hideForFullScreen]. The views that depend on the omnibar are told again once it has been laid out,
-     * because they read its position.
+     * Undoes [hideForFullScreen]. The views that size themselves from the bars read the bars' positions, which
+     * are only right once the layout pass that brings the omnibar back has finished, so they are told again then.
+     *
+     * @param otherBars bars shown again at the same time, such as the bottom navigation bar
      */
-    fun showAfterFullScreen() {
+    fun showAfterFullScreen(vararg otherBars: View) {
         val view = omnibarView as View
         view.show()
-        view.doOnLayout {
-            binding.rootView.dispatchDependentViewsChanged(view)
-            binding.rootView.requestLayout()
+        binding.rootView.doOnNextLayout {
+            binding.rootView.post {
+                (listOf(view) + otherBars).forEach { binding.rootView.dispatchDependentViewsChanged(it) }
+                binding.rootView.requestLayout()
+            }
         }
     }
 

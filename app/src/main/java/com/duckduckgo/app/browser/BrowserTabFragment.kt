@@ -6913,8 +6913,8 @@ class BrowserTabFragment :
         }
 
         private fun exitFullScreen() {
-            omnibar.showAfterFullScreen()
             browserNavigationBarIntegration.setHiddenForFullScreen(false)
+            omnibar.showAfterFullScreen(binding.navigationBar)
             hideVideoContainer()
             (activity as? DuckDuckGoActivity)?.toggleFullScreen()
             binding.focusDummy.requestFocus()
