@@ -210,6 +210,15 @@
                 app:primaryText="@string/browserMenuDesktopSite" />
 
             <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/userAgentMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_device_mobile_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuUserAgent" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
                 android:id="@+id/openInAppMenuItem"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -105,4 +105,14 @@
     <string name="paymentRequestDisableContentDescription" instruction="Accessibility label of the address bar button that turns off payment apps such as Google Pay for the current website">Stop allowing payment apps on this site</string>
     <string name="paymentRequestEnabledMessage" instruction="Message shown after the user allows payment apps such as Google Pay on a website. %1$s is the website domain">Payment apps such as Google Pay are now allowed on %1$s</string>
     <string name="paymentRequestDisabledMessage" instruction="Message shown after the user stops allowing payment apps such as Google Pay on a website. %1$s is the website domain">Payment apps are no longer allowed on %1$s</string>
+    <string name="userAgentDialogTitle" instruction="Title of the dialog for choosing which web browser this tab tells websites it is">Browser this tab claims to be</string>
+    <string name="userAgentDialogMessage" instruction="Explains the user agent choice">Some sites block browsers they don\'t recognise. The choice applies to every site opened in this tab.</string>
+    <string name="userAgentOptionDefault" instruction="User agent option: the browser's normal behaviour">Default</string>
+    <string name="userAgentOptionChromeAndroid" instruction="User agent option. Chrome and Android are product names">Chrome on Android</string>
+    <string name="userAgentOptionFirefoxAndroid" instruction="User agent option. Firefox and Android are product names">Firefox on Android</string>
+    <string name="userAgentOptionSafariIphone" instruction="User agent option. Safari and iPhone are product names">Safari on iPhone</string>
+    <string name="userAgentOptionChromeDesktop" instruction="User agent option. Chrome and Windows are product names">Chrome on Windows</string>
+    <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
+    <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
+    <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
 </resources>
