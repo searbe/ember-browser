@@ -99,7 +99,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -124,6 +126,7 @@ import org.mockito.kotlin.whenever
 import org.robolectric.annotation.Config
 import java.util.Date
 import kotlin.Boolean
+import kotlin.time.Duration.Companion.milliseconds
 
 @RunWith(androidx.test.ext.junit.runners.AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -831,6 +834,44 @@ class TabSwitcherViewModelTest {
 
         testee.onMenuOpened()
         verify(mockPixel).fire(AppPixelName.TAB_MANAGER_SELECT_MODE_MENU_PRESSED)
+    }
+
+    @Test
+    fun whenTabSwitcherOpensThenFirstTabListShownWithoutDelay() = runTest {
+        whenever(mockTabRepository.flowTabs).thenReturn(MutableStateFlow(tabList))
+        initializeViewModel()
+        val shownTabIds = recordShownTabIds()
+
+        runCurrent()
+
+        assertEquals(listOf(tabList.map { it.tabId }), shownTabIds)
+    }
+
+    @Test
+    fun whenTabsUpdateInBurstAfterFirstListThenOnlyLastUpdateShownAfterDebounce() = runTest {
+        val tabs = MutableStateFlow(tabList)
+        whenever(mockTabRepository.flowTabs).thenReturn(tabs)
+        initializeViewModel()
+        val shownTabIds = recordShownTabIds()
+        runCurrent()
+
+        tabs.value = tabList.take(2)
+        advanceTimeBy(50.milliseconds)
+        tabs.value = tabList.take(1)
+        advanceTimeBy(99.milliseconds)
+        assertEquals(listOf(tabList.map { it.tabId }), shownTabIds)
+
+        advanceTimeBy(2.milliseconds)
+        assertEquals(listOf(tabList.map { it.tabId }, listOf(tabList.first().tabId)), shownTabIds)
+    }
+
+    private fun recordShownTabIds(): List<List<String>> {
+        val shown = mutableListOf<List<String>>()
+        testee.tabSwitcherItemsLiveData.observeForever { items ->
+            val tabIds = items.filterIsInstance<NormalTab>().map { it.tabEntity.tabId }
+            if (tabIds.isNotEmpty()) shown += tabIds
+        }
+        return shown
     }
 
     @Test

@@ -16,64 +16,32 @@
 
 package com.duckduckgo.app.browser.tabpreview
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.Window
 import android.webkit.WebView
-import androidx.core.view.drawToBitmap
-import com.duckduckgo.common.utils.DispatcherProvider
+import androidx.core.graphics.createBitmap
+import com.duckduckgo.app.browser.tabs.transition.copyPixels
 import com.duckduckgo.mobile.android.R
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 interface WebViewPreviewGenerator {
-    suspend fun generatePreview(webView: WebView): Bitmap
+    suspend fun generatePreview(webView: WebView, window: Window): Bitmap?
 }
 
-class FileBasedWebViewPreviewGenerator(private val dispatchers: DispatcherProvider) : WebViewPreviewGenerator {
+class FileBasedWebViewPreviewGenerator : WebViewPreviewGenerator {
 
-    override suspend fun generatePreview(webView: WebView): Bitmap {
-        try {
-            disableScrollbars(webView)
-            val fullSizeBitmap = createBitmap(webView)
+    override suspend fun generatePreview(webView: WebView, window: Window): Bitmap? {
+        if (!webView.isAttachedToWindow) return null
+        val location = IntArray(2).also { webView.getLocationInWindow(it) }
+        val onScreen = Rect(location[0], location[1], location[0] + webView.width, location[1] + webView.height)
+        if (!onScreen.intersect(0, 0, window.decorView.width, window.decorView.height) || onScreen.isEmpty) return null
 
-            val scaledHeight = webView.context.resources.getDimension(R.dimen.gridItemPreviewHeight)
-            val scaledWidth = scaledHeight / fullSizeBitmap.height * fullSizeBitmap.width
-            return scaleBitmap(fullSizeBitmap, scaledHeight.roundToInt(), scaledWidth.roundToInt())
-        } finally {
-            enableScrollbars(webView)
-        }
-    }
-
-    @SuppressLint("AvoidComputationUsage")
-    private suspend fun createBitmap(webView: WebView): Bitmap {
-        return withContext(dispatchers.computation()) {
-            webView.drawToBitmap()
-        }
-    }
-
-    private suspend fun enableScrollbars(webView: WebView) {
-        withContext(dispatchers.main()) {
-            webView.isVerticalScrollBarEnabled = true
-            webView.isHorizontalScrollBarEnabled = true
-        }
-    }
-
-    private suspend fun disableScrollbars(webView: WebView) {
-        withContext(dispatchers.main()) {
-            webView.isVerticalScrollBarEnabled = false
-            webView.isHorizontalScrollBarEnabled = false
-        }
-    }
-
-    @SuppressLint("AvoidComputationUsage")
-    private suspend fun scaleBitmap(bitmap: Bitmap, scaledHeight: Int, scaledWidth: Int): Bitmap {
-        return withContext(dispatchers.computation()) {
-            return@withContext Bitmap.createScaledBitmap(
-                bitmap,
-                scaledWidth,
-                scaledHeight,
-                false,
-            )
-        }
+        val scaledHeight = webView.resources.getDimension(R.dimen.gridItemPreviewHeight)
+        val scaledWidth = scaledHeight / onScreen.height() * onScreen.width()
+        val preview = createBitmap(scaledWidth.roundToInt().coerceAtLeast(1), scaledHeight.roundToInt())
+        return window.copyPixels(onScreen, preview, PREVIEW_COPY_TIMEOUT_MS)
     }
 }
+
+private const val PREVIEW_COPY_TIMEOUT_MS = 1_000L

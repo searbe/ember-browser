@@ -892,6 +892,8 @@ class BrowserTabFragment :
     private var lastLongPressUrl: String? = null
     private var hideNativeInputForTabSwitcher = false
 
+    private var isTabSwitcherOpen = false
+
     private val tabSwitcherActivityResult =
         registerForActivityResult(StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
@@ -1315,11 +1317,7 @@ class BrowserTabFragment :
             @SuppressLint("NoLifecycleObserver") // we don't observe app lifecycle
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {
-                    if (isVisible) {
-                        if (viewModel.browserViewState.value?.maliciousSiteBlocked != true) {
-                            updateOrDeleteWebViewPreview()
-                        }
-                    }
+                    if (!isTabSwitcherOpen) updateOrDeleteWebViewPreviewIfShown()
                 }
             },
         )
@@ -1402,6 +1400,14 @@ class BrowserTabFragment :
                 binding.includeBrokenSitePromptDialog.reportButton.isSaveEnabled = false
                 binding.includeBrokenSitePromptDialog.dismissButton.isSaveEnabled = false
             }
+        }
+    }
+
+    private fun isInputCoveringPage(): Boolean = binding.focusedView.isVisible || binding.autoCompleteSuggestionsList.isVisible
+
+    private fun updateOrDeleteWebViewPreviewIfShown() {
+        if (isVisible && viewModel.browserViewState.value?.maliciousSiteBlocked != true) {
+            updateOrDeleteWebViewPreview()
         }
     }
 
@@ -2106,6 +2112,8 @@ class BrowserTabFragment :
         val activity = activity ?: return
         // Dismissed once the switcher covers this tab, so the input doesn't collapse on screen just before it opens.
         hideNativeInputForTabSwitcher = true
+        if (!isInputCoveringPage()) updateOrDeleteWebViewPreviewIfShown()
+        isTabSwitcherOpen = true
         val intent = TabSwitcherActivity.intent(activity)
         tabSwitcherActivityResult.launch(intent)
     }
@@ -2132,6 +2140,7 @@ class BrowserTabFragment :
         super.onResume()
         // Normally done in onStop. This covers the edge case where we come back from the tab switcher before onStop had a chance to run.
         hideNativeInputLeftForTabSwitcher()
+        isTabSwitcherOpen = false
 
         // we need to prevent new tab initialization while clearing data, because it can mess up onboarding state after the process is restarted
         if (swipingTabsFeature.isEnabled && (requireActivity() as? BrowserActivity)?.isDataClearingInProgress == true) {
@@ -3595,6 +3604,7 @@ class BrowserTabFragment :
     }
 
     private fun generateWebViewPreviewImage() {
+        val window = activity?.window ?: return
         val viewToCapture: android.view.View? = if (isPdfVisible()) {
             binding.pdfViewerContainer
         } else {
@@ -3610,9 +3620,13 @@ class BrowserTabFragment :
                     logcat { "Generating preview (pdf=${isPdfVisible()})" }
                     try {
                         val preview = if (view is android.webkit.WebView) {
-                            previewGenerator.generatePreview(view)
+                            previewGenerator.generatePreview(view, window)
                         } else {
                             pdfPreviewGenerator.generatePreview(view)
+                        }
+                        if (preview == null) {
+                            logcat { "No preview captured, keeping the previous one" }
+                            return@launch
                         }
                         val fileName = previewPersister.save(preview, tabId)
                         viewModel.updateTabPreview(tabId, fileName)

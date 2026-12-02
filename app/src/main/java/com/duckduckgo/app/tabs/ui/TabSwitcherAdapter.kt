@@ -608,9 +608,10 @@ class TabSwitcherAdapter(
                         return@launch
                     }
 
+                    val transition = if (tabPreview.drawable == null) DrawableTransitionOptions() else DrawableTransitionOptions.withCrossFade()
                     try {
                         glide.load(cachedWebViewPreview)
-                            .transition(DrawableTransitionOptions.withCrossFade()).transform(
+                            .transition(transition).transform(
                                 fitAndClipBottom(),
                                 RoundedCorners(tabPreview.context.resources.getDimensionPixelSize(CommonR.dimen.smallShapeCornerRadius)),
                             )

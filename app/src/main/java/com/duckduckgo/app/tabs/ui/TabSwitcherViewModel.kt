@@ -97,9 +97,11 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -189,7 +191,7 @@ class TabSwitcherViewModel @Inject constructor(
 
     private val tabSwitcherItemsFlow: Flow<TabItems> = tabRepositoryFlow.flatMapLatest { repo ->
         combine(
-            repo.flowTabs.debounce(100.milliseconds),
+            repo.flowTabs.withIndex().debounce { if (it.index == 0) Duration.ZERO else 100.milliseconds }.map { it.value },
             repo.flowSelectedTab,
             // Only the mode shapes the items; other view state changes would otherwise rebuild the whole list.
             _viewState.map { it.mode }.distinctUntilChanged(),
