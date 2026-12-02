@@ -127,6 +127,19 @@
 
     </androidx.core.widget.NestedScrollView>
 
+    <ImageView
+        android:id="@+id/dataClearingSettingsButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="@dimen/keyline_2"
+        android:background="?selectableItemBackgroundBorderless"
+        android:contentDescription="@string/dataClearingActivityTitle"
+        android:padding="@dimen/keyline_3"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_options_24"
+        app:tint="?attr/daxColorSecondaryIcon" />
+
     <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/clearingProgressIndicator"
         android:layout_width="wrap_content"
