@@ -8,8 +8,9 @@ What this fork changes:
 
 - **Downloads:** pause and resume, automatic retry, progress details, sorting, filtering and multi-select.
 - **Tabs:** pin a tab so nothing closes it, including the Fire Button.
-- **Sandbox:** give a tab its own cookies and storage, deleted when it closes.
-- **Google session:** sign in with Google when you choose to, then disconnect and delete Google's cookies.
+- **Separate tabs:** every tab has its own cookies and storage, deleted when it closes, so a site cannot follow you from tab to tab.
+- **Sandboxes:** put tabs in a named sandbox when you want them to share cookies and storage, for example to stay signed in.
+- **Google session:** connect Google when you choose to and it is signed in on whichever tab you look at. Disconnect to delete Google's cookies.
 - **User agent:** make a tab present itself as Chrome, Firefox or Safari.
 - **Full screen:** "Go Full Screen" in the browser menu.
 - **Payment apps:** Google Pay on websites, off until you turn it on for a site.

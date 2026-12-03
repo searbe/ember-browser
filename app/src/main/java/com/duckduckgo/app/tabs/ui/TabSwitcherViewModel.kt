@@ -283,11 +283,12 @@ class TabSwitcherViewModel @Inject constructor(
     fun onNewTabRequested(
         fromOverflowMenu: Boolean = false,
         newTabRequestId: Long? = null,
+        alwaysCreate: Boolean = false,
     ) = viewModelScope.launch {
         tabRepository.getSelectedTab()?.tabId?.let { tabId ->
             duckAiSessionCallback.onExitIntent(tabId, DuckAiSessionExitTrigger.NEW_TAB_OPENED)
         }
-        val reusedTab = if (swipingTabsFeature.isEnabled) {
+        val reusedTab = if (swipingTabsFeature.isEnabled && !alwaysCreate) {
             tabs.firstOrNull { tabItem ->
                 tabItem.isNewTabPage && !tabItem.hasSourceTab
             }

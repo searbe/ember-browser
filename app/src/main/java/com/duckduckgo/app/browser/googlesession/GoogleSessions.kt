@@ -26,28 +26,30 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
- * Keeps the one Google session in step across cookie stores.
+ * Keeps the one Google session and decides which cookie store holds it.
  *
- * Google replaces some session cookies while the session is in use, and two copies that change separately can
- * be rejected. So the session's cookies are only ever in one store at a time. Several stores can be connected,
- * and the cookies follow the user: when a tab in another connected store is shown, they are saved, removed
- * from the store they were in and put into that tab's store. They are also saved before anything deletes them.
+ * Every tab has a cookie store of its own, so the session cannot simply sit in a store the tabs share. While
+ * the user has it connected, its cookies follow them: when a tab is shown, they are saved, removed from the
+ * store they were in and put into that tab's store. They are only ever in one store, because Google replaces
+ * some of them while the session is in use and two copies that change separately can be rejected. They are
+ * also saved before anything deletes them.
  *
- * A sandbox's cookie store can only be looked up on the main thread, so call these from there when a sandbox
- * may be involved. Off the main thread such a store is skipped and the last saved copy is used.
+ * A tab's cookie store can only be looked up on the main thread, so call these from there. Off the main
+ * thread a store that has not been used yet is skipped and the last saved copy is used.
  */
 interface GoogleSessions {
-    /** Names of the cookie stores the session is connected to. */
-    val connectedStores: StateFlow<Set<String>>
+    /** Whether the user has the session connected. */
+    val connected: Flow<Boolean>
 
     fun hasSavedSession(): Boolean
 
     /**
-     * Connects [store] and moves the session into it. Without a saved session this only records that the
+     * Connects the session and puts it into [store]. Without a saved session this only records that the
      * store's Google cookies now belong to the session, so they are saved from then on.
      *
      * @return false if the cookie store could not be reached
@@ -55,20 +57,19 @@ interface GoogleSessions {
     fun connect(store: String): Boolean
 
     /**
-     * Saves the session if [store] holds it and removes every Google cookie from [store].
+     * Saves the session and removes every Google cookie from the store that holds it and from [store].
      *
-     * @param forget also delete the saved session and disconnect every other store, so the next connection
-     * starts with Google's sign-in page
+     * @param forget also delete the saved session, so the next connection starts with Google's sign-in page
      */
     fun disconnect(store: String, forget: Boolean)
 
-    /** Call when a tab that uses [store] is shown. Moves the session there if the store is connected. */
+    /** Call when a tab that uses [store] is shown. Moves the session there while it is connected. */
     fun onStoreShown(store: String)
 
     /** Saves the session as it is now. */
     fun saveNow()
 
-    /** Call before [store] is emptied or deleted. Saves the session if the store holds it, and disconnects it. */
+    /** Call before [store] is emptied or deleted. Saves the session if the store holds it. */
     fun beforeStoreCleared(store: String)
 }
 
@@ -81,32 +82,28 @@ class RealGoogleSessions @Inject constructor(
     private val cookieManagerProvider: CookieManagerProvider,
 ) : GoogleSessions, MainProcessLifecycleObserver {
 
-    override val connectedStores: StateFlow<Set<String>> = vault.connectedStores
+    override val connected: Flow<Boolean> = vault.connectedStores.map { it.isNotEmpty() }
 
     override fun hasSavedSession(): Boolean = vault.hasSession()
 
     @Synchronized
     override fun connect(store: String): Boolean {
         if (!moveTo(store)) return false
-        vault.setConnected(store, true)
+        vault.setConnected(CONNECTED, true)
         return true
     }
 
     @Synchronized
     override fun disconnect(store: String, forget: Boolean) {
+        vault.liveStore?.let { takeOutOf(it) }
         takeOutOf(store)
-        if (forget) {
-            vault.liveStore?.let { takeOutOf(it) }
-            vault.forget()
-            vault.connectedStores.value.forEach { vault.setConnected(it, false) }
-        } else {
-            vault.setConnected(store, false)
-        }
+        if (forget) vault.forget()
+        vault.connectedStores.value.forEach { vault.setConnected(it, false) }
     }
 
     @Synchronized
     override fun onStoreShown(store: String) {
-        if (store in vault.connectedStores.value) moveTo(store)
+        if (vault.connectedStores.value.isNotEmpty()) moveTo(store)
     }
 
     @Synchronized
@@ -116,9 +113,7 @@ class RealGoogleSessions @Inject constructor(
 
     @Synchronized
     override fun beforeStoreCleared(store: String) {
-        if (store !in vault.connectedStores.value && vault.liveStore != store) return
-        takeOutOf(store)
-        vault.setConnected(store, false)
+        if (vault.liveStore == store) takeOutOf(store)
     }
 
     // The app going to the background is the last moment the session is sure to be readable.
@@ -157,4 +152,9 @@ class RealGoogleSessions @Inject constructor(
         } else {
             cookieManagerProvider.forProfile(store)
         }
+
+    private companion object {
+        // The vault used to record a connection per cookie store. Any entry means connected.
+        const val CONNECTED = "connected"
+    }
 }

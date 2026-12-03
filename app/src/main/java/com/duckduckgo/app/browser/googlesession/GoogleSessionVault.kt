@@ -35,7 +35,7 @@ import javax.inject.Inject
  * store; disconnecting copies the refreshed cookies back and removes them from that store.
  */
 interface GoogleSessionVault {
-    /** Names of the cookie stores the session is connected to. [DEFAULT_STORE] is the one regular tabs share. */
+    /** Not empty while the session is connected. [DEFAULT_STORE] names the cookie store of tabs without storage of their own. */
     val connectedStores: StateFlow<Set<String>>
 
     /** The one cookie store that holds the session's cookies right now, or null when they are only saved here. */

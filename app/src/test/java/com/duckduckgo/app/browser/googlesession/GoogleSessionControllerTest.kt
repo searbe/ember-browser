@@ -155,19 +155,6 @@ class GoogleSessionControllerTest {
     }
 
     @Test
-    fun whenTheTabIsSandboxedThenOnlyTheSandboxsStoreIsConnected() = runTest {
-        vault.save(listOf(SESSION_COOKIE))
-        val sandboxed = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
-
-        sandboxed.connect()
-
-        assertEquals(listOf(SESSION_COOKIE), cookies.inStore[sandboxStore])
-        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
-        assertEquals(GoogleSessionState.CONNECTED, sandboxed.state.first())
-        assertEquals(GoogleSessionState.HIDDEN, testee.state.first())
-    }
-
-    @Test
     fun whenTheTabsStoreCannotBeReachedThenConnectingFails() = runTest {
         val gone = GoogleSessionController(sessions, cookies).apply { attach(profile = "sandbox-gone", available = true) }
 
@@ -194,69 +181,6 @@ class GoogleSessionControllerTest {
     }
 
     @Test
-    fun whenAConnectedTabInAnotherStoreIsShownThenTheSessionMovesThereWithItsLatestCookies() = runTest {
-        vault.save(listOf(SESSION_COOKIE))
-        val sandboxed = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
-        testee.connect()
-        sandboxed.connect()
-        cookies.inStore[sandboxStore] = listOf(ROTATED_COOKIE)
-
-        testee.onTabShown()
-
-        assertEquals(listOf(ROTATED_COOKIE), vault.load())
-        assertEquals(listOf(ROTATED_COOKIE), cookies.inStore[sharedStore])
-        assertTrue(cookies.inStore[sandboxStore].orEmpty().isEmpty())
-        assertEquals(GoogleSessionState.CONNECTED, sandboxed.state.first())
-        assertEquals(GoogleSessionState.CONNECTED, testee.state.first())
-    }
-
-    @Test
-    fun whenATabThatIsNotConnectedIsShownThenTheSessionStaysWhereItIs() = runTest {
-        vault.save(listOf(SESSION_COOKIE))
-        val sandboxed = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
-        sandboxed.connect()
-
-        testee.onTabShown()
-
-        assertEquals(listOf(SESSION_COOKIE), cookies.inStore[sandboxStore])
-        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
-    }
-
-    @Test
-    fun whenConnectingASecondStoreThenTheFirstGivesUpItsCookies() = runTest {
-        val sandboxed = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
-        testee.connect()
-        cookies.inStore[sharedStore] = listOf(SESSION_COOKIE)
-
-        sandboxed.connect()
-
-        assertEquals(listOf(SESSION_COOKIE), cookies.inStore[sandboxStore])
-        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
-    }
-
-    @Test
-    fun whenAConnectedStoreIsAboutToBeClearedThenTheSessionIsSavedAndTheStoreDisconnected() = runTest {
-        testee.connect()
-        cookies.inStore[sharedStore] = listOf(ROTATED_COOKIE)
-
-        sessions.beforeStoreCleared(GoogleSessionVault.DEFAULT_STORE)
-
-        assertEquals(listOf(ROTATED_COOKIE), vault.load())
-        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
-        assertEquals(GoogleSessionState.HIDDEN, testee.state.first())
-    }
-
-    @Test
-    fun whenAStoreThatIsNotConnectedIsClearedThenItsGoogleCookiesAreNotSaved() = runTest {
-        cookies.inStore[sharedStore] = listOf(SESSION_COOKIE)
-
-        sessions.beforeStoreCleared(GoogleSessionVault.DEFAULT_STORE)
-
-        assertFalse(vault.hasSession())
-        assertEquals(listOf(SESSION_COOKIE), cookies.inStore[sharedStore])
-    }
-
-    @Test
     fun whenTheAppGoesToTheBackgroundThenTheSessionIsSavedAndStaysConnected() = runTest {
         testee.connect()
         cookies.inStore[sharedStore] = listOf(ROTATED_COOKIE)
@@ -269,17 +193,68 @@ class GoogleSessionControllerTest {
     }
 
     @Test
-    fun whenForgettingFromAStoreThatDoesNotHoldTheSessionThenItIsRemovedEverywhere() = runTest {
-        val sandboxed = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
+    fun whenConnectedInOneTabThenEveryTabShowsItAsConnected() = runTest {
+        val other = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
+
         testee.connect()
-        sandboxed.connect()
+
+        assertEquals(GoogleSessionState.CONNECTED, other.state.first())
+    }
+
+    @Test
+    fun whenAnotherTabIsShownWhileConnectedThenTheSessionMovesThereWithItsLatestCookies() = runTest {
+        vault.save(listOf(SESSION_COOKIE))
+        val other = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
+        testee.connect()
+        cookies.inStore[sharedStore] = listOf(ROTATED_COOKIE)
+
+        other.onTabShown()
+
+        assertEquals(listOf(ROTATED_COOKIE), vault.load())
+        assertEquals(listOf(ROTATED_COOKIE), cookies.inStore[sandboxStore])
+        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun whenATabIsShownWhileNotConnectedThenNoCookiesArePutInIt() = runTest {
+        vault.save(listOf(SESSION_COOKIE))
+
+        testee.onTabShown()
+
+        assertTrue(cookies.inStore[sharedStore].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun whenDisconnectingFromATabThatDoesNotHoldTheSessionThenItIsSavedAndRemovedWhereItIs() = runTest {
+        val other = GoogleSessionController(sessions, cookies).apply { attach(profile = SANDBOX, available = true) }
+        other.connect()
         cookies.inStore[sandboxStore] = listOf(SESSION_COOKIE)
 
-        testee.disconnect(forget = true)
+        testee.disconnect(forget = false)
+
+        assertEquals(listOf(SESSION_COOKIE), vault.load())
+        assertTrue(cookies.inStore[sandboxStore].orEmpty().isEmpty())
+        assertEquals(GoogleSessionState.HIDDEN, other.state.first())
+    }
+
+    @Test
+    fun whenTheStoreHoldingTheSessionIsAboutToBeClearedThenTheSessionIsSavedAndStaysConnected() = runTest {
+        testee.connect()
+        cookies.inStore[sharedStore] = listOf(ROTATED_COOKIE)
+
+        sessions.beforeStoreCleared(GoogleSessionVault.DEFAULT_STORE)
+
+        assertEquals(listOf(ROTATED_COOKIE), vault.load())
+        assertEquals(GoogleSessionState.CONNECTED, testee.state.first())
+    }
+
+    @Test
+    fun whenAStoreThatDoesNotHoldTheSessionIsClearedThenItsGoogleCookiesAreNotSaved() = runTest {
+        cookies.inStore[sharedStore] = listOf(SESSION_COOKIE)
+
+        sessions.beforeStoreCleared(GoogleSessionVault.DEFAULT_STORE)
 
         assertFalse(vault.hasSession())
-        assertTrue(cookies.inStore[sandboxStore].orEmpty().isEmpty())
-        assertEquals(GoogleSessionState.HIDDEN, sandboxed.state.first())
     }
 
     private class FakeGoogleCookies : GoogleCookies {

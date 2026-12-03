@@ -28,16 +28,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
-import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 
 @RunWith(AndroidJUnit4::class)
 class RealTabSandboxesTest {
 
-    private val preferences = InMemorySharedPreferences()
+    private val preferences = mutableMapOf<String, InMemorySharedPreferences>()
     private val provider: SharedPreferencesProvider = mock {
-        on { getSharedPreferences(any(), any(), any()) } doReturn preferences
+        on { getSharedPreferences(any(), any(), any()) } doAnswer { preferences.getOrPut(it.getArgument(0)) { InMemorySharedPreferences() } }
     }
     private val profiles = FakeProfiles()
     private val googleSessions: GoogleSessions = mock()
@@ -50,8 +50,8 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenTabEntersThenItGetsItsOwnSandbox() {
-        val a = testee.enter("a")
-        val b = testee.enter("b")
+        val a = testee.assign("a")
+        val b = testee.assign("b")
 
         assertEquals(a, testee.sandboxOf("a"))
         assertNotEquals(a, b)
@@ -59,23 +59,23 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenTabEntersAgainThenItGetsAFreshSandbox() {
-        val first = testee.enter("a")
+        val first = testee.assign("a")
         testee.leave("a")
-        val second = testee.enter("a")
+        val second = testee.assign("a")
 
         assertNotEquals(first, second)
     }
 
     @Test
     fun whenTabIsSandboxedThenANewInstanceStillKnows() {
-        val sandbox = testee.enter("a")
+        val sandbox = testee.assign("a")!!
 
         assertEquals(sandbox, RealTabSandboxes(provider, profiles, googleSessions).sandboxOf("a"))
     }
 
     @Test
     fun whenTabLeavesThenCleanUpRemovesItsSandbox() {
-        val sandbox = testee.enter("a")
+        val sandbox = testee.assign("a")!!
         profiles.existing += sandbox
 
         testee.leave("a")
@@ -86,7 +86,7 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenASandboxIsRemovedThenAGoogleSessionInItIsSavedFirst() {
-        val sandbox = testee.enter("a")
+        val sandbox = testee.assign("a")!!
         profiles.existing += sandbox
         testee.leave("a")
 
@@ -99,7 +99,7 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenTabIsStillSandboxedThenCleanUpKeepsItsSandboxAndOtherProfiles() {
-        val sandbox = testee.enter("a")
+        val sandbox = testee.assign("a")!!
         profiles.existing += listOf(sandbox, "Default", "Fire")
 
         testee.cleanUp()
@@ -109,7 +109,7 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenASandboxedTabOpensAChildThenTheChildSharesItsSandbox() {
-        val sandbox = testee.enter("opener")
+        val sandbox = testee.assign("opener")!!
 
         testee.expectChildOf("opener")
         testee.adoptExpectedChild("child")
@@ -119,7 +119,7 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenChildSharesSandboxThenItIsRemovedOnlyAfterBothTabsLeave() {
-        val sandbox = testee.enter("opener")
+        val sandbox = testee.assign("opener")!!
         profiles.existing += sandbox
         testee.expectChildOf("opener")
         testee.adoptExpectedChild("child")
@@ -143,7 +143,7 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenAnExpectedChildWasAdoptedThenTheNextTabIsNotAdopted() {
-        testee.enter("opener")
+        testee.assign("opener")
         testee.expectChildOf("opener")
         testee.adoptExpectedChild("child")
         testee.adoptExpectedChild("unrelated")
@@ -153,13 +153,125 @@ class RealTabSandboxesTest {
 
     @Test
     fun whenAllTabsLeaveExceptKeptThenOnlyKeptStaySandboxed() {
-        testee.enter("a")
-        val kept = testee.enter("kept")
+        testee.assign("a")
+        val kept = testee.assign("kept")
 
         testee.leaveAllExcept(setOf("kept"))
 
         assertNull(testee.sandboxOf("a"))
         assertEquals(kept, testee.sandboxOf("kept"))
+    }
+
+    @Test
+    fun whenATabIsAssignedTwiceThenItKeepsItsStorage() {
+        assertEquals(testee.assign("a"), testee.assign("a"))
+    }
+
+    @Test
+    fun whenATabIsSharedThenItsOwnStorageBecomesTheSandbox() {
+        val own = testee.assign("a")
+
+        val sandbox = testee.share("a", "Work")
+
+        assertEquals(SharedSandbox(own!!, "Work"), sandbox)
+        assertEquals(sandbox, testee.sharedSandboxOf("a"))
+        assertEquals(listOf(sandbox), testee.sharedSandboxes())
+    }
+
+    @Test
+    fun whenATabJoinsASandboxThenItUsesTheSandboxsStorage() {
+        val sandbox = testee.share("a", "Work")!!
+        testee.assign("b")
+
+        testee.join("b", sandbox)
+
+        assertEquals(sandbox.profile, testee.sandboxOf("b"))
+        assertEquals(sandbox, testee.sharedSandboxOf("b"))
+    }
+
+    @Test
+    fun whenATabInASandboxOpensATabThenTheNewTabJoinsIt() {
+        val sandbox = testee.share("a", "Work")!!
+
+        testee.inherit(newTabId = "b", sourceTabId = "a")
+
+        assertEquals(sandbox.profile, testee.assign("b"))
+    }
+
+    @Test
+    fun whenATabWithItsOwnStorageOpensATabThenTheNewTabGetsItsOwn() {
+        val own = testee.assign("a")
+
+        testee.inherit(newTabId = "b", sourceTabId = "a")
+
+        assertNotEquals(own, testee.assign("b"))
+        assertNull(testee.sharedSandboxOf("b"))
+    }
+
+    @Test
+    fun whenASandboxIsChosenForTheNextTabThenOnlyThatTabJoinsIt() {
+        val sandbox = testee.share("a", "Work")!!
+
+        testee.openNextTabIn(sandbox)
+        testee.claimChosenSandbox("b")
+        testee.claimChosenSandbox("c")
+
+        assertEquals(sandbox.profile, testee.sandboxOf("b"))
+        assertNull(testee.sandboxOf("c"))
+    }
+
+    @Test
+    fun whenEveryTabOfASandboxClosesThenItsDataIsKept() {
+        val sandbox = testee.share("a", "Work")!!
+        profiles.existing += sandbox.profile
+
+        testee.leave("a")
+        testee.cleanUp()
+
+        assertTrue(profiles.removed.isEmpty())
+        assertEquals(listOf(sandbox), testee.sharedSandboxes())
+    }
+
+    @Test
+    fun whenATabIsRemovedFromASandboxThenItGetsNewStorageAndTheSandboxStays() {
+        val sandbox = testee.share("a", "Work")!!
+
+        testee.makePrivate("a")
+
+        assertNotEquals(sandbox.profile, testee.sandboxOf("a"))
+        assertNull(testee.sharedSandboxOf("a"))
+        assertEquals(listOf(sandbox), testee.sharedSandboxes())
+    }
+
+    @Test
+    fun whenASandboxIsDeletedThenItsDataGoesAndItsTabsGetNewStorage() {
+        val sandbox = testee.share("a", "Work")!!
+        profiles.existing += sandbox.profile
+
+        testee.deleteSharedSandbox(sandbox)
+        testee.cleanUp()
+
+        assertEquals(listOf(sandbox.profile), profiles.removed)
+        assertTrue(testee.sharedSandboxes().isEmpty())
+        assertNotEquals(sandbox.profile, testee.assign("a"))
+    }
+
+    @Test
+    fun whenAllTabsLeaveThenOnlySandboxesWithAKeptTabStay() {
+        val kept = testee.share("kept", "Pinned")!!
+        testee.share("a", "Other")
+
+        testee.leaveAllExcept(setOf("kept"))
+
+        assertEquals(listOf(kept), testee.sharedSandboxes())
+    }
+
+    @Test
+    fun whenSandboxesAreMadeThenTheyAreListedOldestFirst() {
+        testee.share("a", "Zebra")
+        testee.share("b", "Apple")
+
+        assertEquals(listOf("Zebra", "Apple"), testee.sharedSandboxes().map { it.name })
     }
 
     @Test

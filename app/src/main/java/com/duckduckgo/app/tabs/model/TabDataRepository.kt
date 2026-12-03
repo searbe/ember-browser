@@ -121,6 +121,7 @@ class TabDataRepository(
         skipHome: Boolean,
     ): String = withContext(dispatchers.io()) {
         val tabId = generateTabId()
+        tabSandboxes.claimChosenSandbox(tabId)
         val flag = getAndCacheTabInsertionFixesFlag()
         val siteData = if (flag) {
             buildSiteData(url, tabId)
@@ -138,6 +139,7 @@ class TabDataRepository(
         sourceTabId: String,
     ): String = withContext(dispatchers.io()) {
         val tabId = generateTabId()
+        tabSandboxes.inherit(newTabId = tabId, sourceTabId = sourceTabId)
         val flag = getAndCacheTabInsertionFixesFlag()
         val siteData = if (flag) {
             buildSiteData(url, tabId)
@@ -296,6 +298,7 @@ class TabDataRepository(
         tabId: String,
     ) {
         val newTabId = generateTabId()
+        tabSandboxes.inherit(newTabId = newTabId, sourceTabId = tabId)
         databaseExecutor().scheduleDirect {
             val position = tabsDao.tab(tabId)?.position ?: -1
             val tab = TabEntity(

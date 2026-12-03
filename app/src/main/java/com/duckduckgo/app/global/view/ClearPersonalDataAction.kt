@@ -257,9 +257,9 @@ class ClearPersonalDataAction(
         sitePermissionsManager.clearAllButFireproof(fireproofEntities.map { it.domain })
         sitePreferencesDataClearer.clearAllButFireproofed(fireproofEntities.map { it.domain }.toSet())
         paymentRequestSites.clearAllExcept(fireproofEntities.map { it.domain }.toSet())
-        // Clearing removes Google's cookies from the shared store, so the session is saved first and is no longer
-        // connected there. The saved session stays, like a saved password.
-        googleSessions.beforeStoreCleared(GoogleSessionVault.DEFAULT_STORE)
+        // Clearing data disconnects Google: the session is saved first and its cookies are removed from the tab that
+        // holds them. The saved session stays, like a saved password. A tab's cookie store is looked up on the main thread.
+        withContext(dispatchers.main()) { googleSessions.disconnect(GoogleSessionVault.DEFAULT_STORE, forget = false) }
         thirdPartyCookieManager.clearAllData()
     }
 

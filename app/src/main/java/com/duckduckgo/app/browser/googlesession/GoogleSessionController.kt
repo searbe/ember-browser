@@ -50,10 +50,10 @@ class GoogleSessionController @Inject constructor(
     private val signInSeen = MutableStateFlow(false)
     private val attached = MutableStateFlow(0)
 
-    val state: Flow<GoogleSessionState> = combine(sessions.connectedStores, signInSeen, attached) { connected, seen, _ ->
+    val state: Flow<GoogleSessionState> = combine(sessions.connected, signInSeen, attached) { connected, seen, _ ->
         when {
             !supported -> GoogleSessionState.HIDDEN
-            store in connected -> GoogleSessionState.CONNECTED
+            connected -> GoogleSessionState.CONNECTED
             seen -> GoogleSessionState.AVAILABLE
             else -> GoogleSessionState.HIDDEN
         }
@@ -84,8 +84,8 @@ class GoogleSessionController @Inject constructor(
     fun hasSavedSession(): Boolean = sessions.hasSavedSession()
 
     /**
-     * Call when the tab is shown. The session's cookies are only ever in one cookie store, so if this tab's
-     * store is connected and another one holds them, they are moved here.
+     * Call when the tab is shown. The session's cookies are only ever in one cookie store, so while the session
+     * is connected they are moved to this tab's store.
      */
     fun onTabShown() {
         if (supported) sessions.onStoreShown(store)

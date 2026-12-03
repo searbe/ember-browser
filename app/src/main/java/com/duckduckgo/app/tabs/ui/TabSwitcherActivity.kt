@@ -59,6 +59,8 @@ import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarObserver
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarView
 import com.duckduckgo.app.browser.omnibar.OmnibarType
+import com.duckduckgo.app.browser.sandbox.SharedSandbox
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.browser.tabs.transition.NewTabTransitionConfigProvider
 import com.duckduckgo.app.browser.tabs.transition.PendingNewTabTransitions
@@ -98,6 +100,7 @@ import com.duckduckgo.common.ui.view.button.ButtonType.DESTRUCTIVE
 import com.duckduckgo.common.ui.view.button.ButtonType.GHOST
 import com.duckduckgo.common.ui.view.button.ButtonType.GHOST_ALT
 import com.duckduckgo.common.ui.view.dialog.DaxAlertDialog
+import com.duckduckgo.common.ui.view.dialog.RadioListAlertDialogBuilder
 import com.duckduckgo.common.ui.view.dialog.TextAlertDialogBuilder
 import com.duckduckgo.common.ui.view.getColorFromAttr
 import com.duckduckgo.common.ui.view.gone
@@ -138,6 +141,9 @@ class TabSwitcherActivity :
     CoroutineScope {
     override val coroutineContext: CoroutineContext
         get() = SupervisorJob() + dispatchers.main()
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     @Inject
     lateinit var dispatchers: DispatcherProvider
@@ -455,7 +461,7 @@ class TabSwitcherActivity :
                     }
 
                     override fun onNewTabButtonClicked() {
-                        viewModel.onNewTabRequested(newTabRequestId = newTabTransition.onNewTabTap())
+                        onNewTabRequested(fromOverflowMenu = false)
                     }
 
                     override fun onFireButtonClicked() {
@@ -1115,11 +1121,34 @@ class TabSwitcherActivity :
     }
 
     override fun onNewTabRequested(fromOverflowMenu: Boolean) {
+        val sandboxes = if (viewModel.currentMode.value == BrowserMode.REGULAR) tabSandboxes.sharedSandboxes() else emptyList()
+        if (sandboxes.isEmpty()) {
+            openNewTab(fromOverflowMenu, sandbox = null)
+            return
+        }
+        // With shared sandboxes the user chooses where the new tab's cookies and storage live.
+        @Suppress("DEPRECATION")
+        RadioListAlertDialogBuilder(this)
+            .setTitle(R.string.sandboxNewTabDialogTitle)
+            .setOptions(listOf(getString(R.string.sandboxNewTabPrivate)) + sandboxes.map { it.name }, 1)
+            .setPositiveButton(R.string.sandboxNewTabConfirm)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : RadioListAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked(selectedItem: Int) {
+                        openNewTab(fromOverflowMenu, sandbox = sandboxes.getOrNull(selectedItem - 2))
+                    }
+                },
+            ).show()
+    }
+
+    private fun openNewTab(fromOverflowMenu: Boolean, sandbox: SharedSandbox?) {
         val newTabRequestId = newTabTransition.onNewTabTap()
         // clear observers early to stop view updates
         removeObservers()
 
-        viewModel.onNewTabRequested(fromOverflowMenu, newTabRequestId)
+        sandbox?.let { tabSandboxes.openNextTabIn(it) }
+        viewModel.onNewTabRequested(fromOverflowMenu, newTabRequestId, alwaysCreate = sandbox != null)
     }
 
     override fun onTabSelected(tabId: String) {
