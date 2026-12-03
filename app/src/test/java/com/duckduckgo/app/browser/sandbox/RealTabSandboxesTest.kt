@@ -18,6 +18,7 @@ package com.duckduckgo.app.browser.sandbox
 
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.common.test.api.InMemorySharedPreferences
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
 import org.junit.Assert.assertEquals
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 
 @RunWith(AndroidJUnit4::class)
@@ -38,7 +40,8 @@ class RealTabSandboxesTest {
         on { getSharedPreferences(any(), any(), any()) } doReturn preferences
     }
     private val profiles = FakeProfiles()
-    private val testee = RealTabSandboxes(provider, profiles)
+    private val googleSessions: GoogleSessions = mock()
+    private val testee = RealTabSandboxes(provider, profiles, googleSessions)
 
     @Test
     fun whenTabNeverEnteredThenItHasNoSandbox() {
@@ -67,7 +70,7 @@ class RealTabSandboxesTest {
     fun whenTabIsSandboxedThenANewInstanceStillKnows() {
         val sandbox = testee.enter("a")
 
-        assertEquals(sandbox, RealTabSandboxes(provider, profiles).sandboxOf("a"))
+        assertEquals(sandbox, RealTabSandboxes(provider, profiles, googleSessions).sandboxOf("a"))
     }
 
     @Test
@@ -79,6 +82,19 @@ class RealTabSandboxesTest {
         testee.cleanUp()
 
         assertEquals(listOf(sandbox), profiles.removed)
+    }
+
+    @Test
+    fun whenASandboxIsRemovedThenAGoogleSessionInItIsSavedFirst() {
+        val sandbox = testee.enter("a")
+        profiles.existing += sandbox
+        testee.leave("a")
+
+        testee.cleanUp()
+
+        val order = inOrder(googleSessions, profiles.calls)
+        order.verify(googleSessions).beforeStoreCleared(sandbox)
+        order.verify(profiles.calls).deleteOrWipe(sandbox)
     }
 
     @Test
@@ -161,12 +177,14 @@ class RealTabSandboxesTest {
         var supported = true
         val existing = mutableListOf<String>()
         val removed = mutableListOf<String>()
+        val calls: SandboxProfiles = mock()
 
         override fun isSupported() = supported
         override fun names(): List<String> = existing
         override fun bind(webView: WebView, profileName: String) = Unit
         override fun deleteOrWipe(profileName: String) {
             removed += profileName
+            calls.deleteOrWipe(profileName)
         }
     }
 }

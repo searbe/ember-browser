@@ -17,10 +17,7 @@
 package com.duckduckgo.app.browser.googlesession
 
 import android.net.Uri
-import android.webkit.CookieManager
 import androidx.core.net.toUri
-import com.duckduckgo.browsermode.api.BrowserMode
-import com.duckduckgo.cookies.api.CookieManagerProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,9 +39,8 @@ enum class GoogleSessionState {
  * disconnects the session for the cookie store that the tab uses.
  */
 class GoogleSessionController @Inject constructor(
-    private val vault: GoogleSessionVault,
+    private val sessions: GoogleSessions,
     private val cookies: GoogleCookies,
-    private val cookieManagerProvider: CookieManagerProvider,
 ) {
     private var store: String = GoogleSessionVault.DEFAULT_STORE
     private var supported = false
@@ -54,7 +50,7 @@ class GoogleSessionController @Inject constructor(
     private val signInSeen = MutableStateFlow(false)
     private val attached = MutableStateFlow(0)
 
-    val state: Flow<GoogleSessionState> = combine(vault.connectedStores, signInSeen, attached) { connected, seen, _ ->
+    val state: Flow<GoogleSessionState> = combine(sessions.connectedStores, signInSeen, attached) { connected, seen, _ ->
         when {
             !supported -> GoogleSessionState.HIDDEN
             store in connected -> GoogleSessionState.CONNECTED
@@ -85,43 +81,21 @@ class GoogleSessionController @Inject constructor(
         if (isSignInResource(url)) signInSeen.value = true
     }
 
-    fun hasSavedSession(): Boolean = vault.hasSession()
+    fun hasSavedSession(): Boolean = sessions.hasSavedSession()
 
     /**
-     * Puts the saved session, if there is one, into this tab's cookie store. Without a saved session this only
-     * records that Google's cookies now belong to the session, so the next disconnect saves them.
-     *
-     * @return false if the cookie store could not be reached
+     * Call when the tab is shown. The session's cookies are only ever in one cookie store, so if this tab's
+     * store is connected and another one holds them, they are moved here.
      */
-    fun connect(): Boolean {
-        val cookieManager = cookieManager() ?: return false
-        if (vault.hasSession()) cookies.restore(cookieManager, vault.load())
-        vault.setConnected(store, true)
-        return true
+    fun onTabShown() {
+        if (supported) sessions.onStoreShown(store)
     }
 
-    /**
-     * Saves the session as it is now and removes every Google cookie from this tab's cookie store. If the user
-     * signed out of Google while connected there is nothing worth saving, and the earlier copy is kept.
-     *
-     * @param forget also delete the saved session, so the next connection starts with Google's sign-in page
-     */
-    fun disconnect(forget: Boolean) {
-        cookieManager()?.let { cookieManager ->
-            val current = cookies.capture(cookieManager)
-            if (current.any { it.name in GoogleDomains.sessionCookieNames }) vault.save(current)
-            cookies.deleteAll(cookieManager)
-        }
-        if (forget) vault.forget()
-        vault.setConnected(store, false)
-    }
+    /** @return false if the tab's cookie store could not be reached */
+    fun connect(): Boolean = sessions.connect(store)
 
-    private fun cookieManager(): CookieManager? =
-        if (store == GoogleSessionVault.DEFAULT_STORE) {
-            cookieManagerProvider.forMode(BrowserMode.REGULAR)
-        } else {
-            cookieManagerProvider.forProfile(store)
-        }
+    /** @param forget also delete the saved session, so the next connection starts with Google's sign-in page */
+    fun disconnect(forget: Boolean) = sessions.disconnect(store, forget)
 
     companion object {
         fun isSignInResource(url: Uri): Boolean =

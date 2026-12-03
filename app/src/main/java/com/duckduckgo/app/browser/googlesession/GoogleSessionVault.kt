@@ -38,6 +38,9 @@ interface GoogleSessionVault {
     /** Names of the cookie stores the session is connected to. [DEFAULT_STORE] is the one regular tabs share. */
     val connectedStores: StateFlow<Set<String>>
 
+    /** The one cookie store that holds the session's cookies right now, or null when they are only saved here. */
+    var liveStore: String?
+
     fun hasSession(): Boolean
 
     fun load(): List<StoredCookie>
@@ -65,6 +68,10 @@ class RealGoogleSessionVault @Inject constructor(
 
     private val _connectedStores = MutableStateFlow(preferences.getStringSet(KEY_CONNECTED, emptySet()).orEmpty().toSet())
     override val connectedStores: StateFlow<Set<String>> = _connectedStores.asStateFlow()
+
+    override var liveStore: String?
+        get() = preferences.getString(KEY_LIVE_STORE, null)
+        set(value) = preferences.edit { if (value == null) remove(KEY_LIVE_STORE) else putString(KEY_LIVE_STORE, value) }
 
     override fun hasSession(): Boolean = preferences.contains(KEY_COOKIES)
 
@@ -98,5 +105,6 @@ class RealGoogleSessionVault @Inject constructor(
         private const val FILENAME = "com.duckduckgo.app.browser.googlesession.vault"
         private const val KEY_COOKIES = "KEY_COOKIES"
         private const val KEY_CONNECTED = "KEY_CONNECTED_STORES"
+        private const val KEY_LIVE_STORE = "KEY_LIVE_STORE"
     }
 }

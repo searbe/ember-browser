@@ -25,6 +25,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
 import com.duckduckgo.di.scopes.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -82,6 +83,7 @@ interface TabSandboxes {
 class RealTabSandboxes @Inject constructor(
     sharedPreferencesProvider: SharedPreferencesProvider,
     private val profiles: SandboxProfiles,
+    private val googleSessions: GoogleSessions,
 ) : TabSandboxes {
 
     private val preferences: SharedPreferences =
@@ -126,7 +128,11 @@ class RealTabSandboxes @Inject constructor(
     override fun cleanUp() {
         if (!isSupported()) return
         val inUse = preferences.all.values.filterIsInstance<String>().toSet()
-        profiles.names().filter { it.startsWith(PROFILE_PREFIX) && it !in inUse }.forEach { profiles.deleteOrWipe(it) }
+        profiles.names().filter { it.startsWith(PROFILE_PREFIX) && it !in inUse }.forEach {
+            // A connected Google session is saved before its cookies go with the sandbox.
+            googleSessions.beforeStoreCleared(it)
+            profiles.deleteOrWipe(it)
+        }
     }
 
     companion object {

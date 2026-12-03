@@ -2158,7 +2158,10 @@ class BrowserTabFragment :
 
     override fun onStart() {
         super.onStart()
-        if (fragmentIsVisible()) webViewClient.onTabForegrounded()
+        if (fragmentIsVisible()) {
+            webViewClient.onTabForegrounded()
+            googleSessionController.onTabShown()
+        }
     }
 
     override fun onResume() {
@@ -4588,6 +4591,7 @@ class BrowserTabFragment :
             val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
             omnibar.setTabSandboxed(sandbox != null)
             googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
+            if (fragmentIsVisible()) googleSessionController.onTabShown()
             if (bindResult.isFailure) {
                 // A tab that was promised storage of its own must not quietly fall back to the shared one.
                 if (browserMode != BrowserMode.REGULAR || sandbox != null) {
@@ -5626,6 +5630,7 @@ class BrowserTabFragment :
         if (!isAdded) return
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
+        googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled
         // away on a previous visit isn't left as an icons-only strip.
