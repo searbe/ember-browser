@@ -115,6 +115,12 @@
     <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
     <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
     <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
+    <string name="tabMoreContentDescription" instruction="Accessibility label of the button on a tab in the tab view that opens the tab's controls">Tab options</string>
+    <string name="tabMenuPaymentsAllow" instruction="Tab menu item that lets the tab's site open payment apps such as Google Pay">Allow Payment Apps on This Site</string>
+    <string name="tabMenuPaymentsDisallow" instruction="Tab menu item that stops the tab's site opening payment apps">Stop Allowing Payment Apps</string>
+    <string name="tabMenuGoogleConnect" instruction="Tab menu item that connects the saved Google session">Connect Google</string>
+    <string name="tabMenuGoogleDisconnect" instruction="Tab menu item that disconnects Google and deletes its cookies from the browser">Disconnect Google</string>
+    <string name="tabMenuClose" instruction="Tab menu item that closes the tab">Close Tab</string>
     <string name="sandboxMenuAdd" instruction="Menu item that puts the current tab in a new sandbox, a group of tabs that share cookies and storage">Add Tab to Sandbox</string>
     <string name="sandboxMenuRemove" instruction="Menu item that takes the current tab out of its sandbox. The tab reloads with empty storage">Remove Tab from Sandbox</string>
     <string name="sandboxButtonContentDescription" instruction="Accessibility label of the address bar button shown while a tab is in a sandbox">This tab is in a sandbox</string>
@@ -126,6 +132,7 @@
     <string name="sandboxHeaderCollapse" instruction="Accessibility label of the button that hides a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Hide tabs in %1$s</string>
     <string name="sandboxHeaderExpand" instruction="Accessibility label of the button that shows a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Show tabs in %1$s</string>
     <string name="sandboxHeaderMove" instruction="Accessibility label of the handle used to drag a sandbox to another place in the tab view. The placeholder is the sandbox's name">Move %1$s</string>
+    <string name="sandboxHeaderRename" instruction="Accessibility label of the pencil button that starts renaming a sandbox in the tab view. The placeholder is the sandbox's name">Rename %1$s</string>
     <string name="sandboxHeaderName" instruction="Accessibility label of the editable name of a sandbox in the tab view">Sandbox name</string>
     <string name="sandboxDeleteDialogTitle" instruction="Title of the dialog confirming that a sandbox should be deleted. The placeholder is the sandbox's name">Delete %1$s?</string>
     <string name="sandboxDeleteDialogMessage" instruction="Explains what deleting a sandbox does">Its cookies and storage are deleted, so sites in it are signed out. Its tabs stay open and reload with empty storage.</string>

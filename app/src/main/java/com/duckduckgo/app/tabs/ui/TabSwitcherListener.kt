@@ -24,6 +24,9 @@ interface TabSwitcherListener {
     fun onTabDeleted(position: Int, deletedBySwipe: Boolean)
     fun onTabPinToggled(tabId: String)
 
+    /** The user asked for the tab's controls. [anchor] is the button the menu drops down from. */
+    fun onTabMoreRequested(tab: TabSwitcherItem.Tab, anchor: android.view.View)
+
     fun onTabMoved(from: Int, to: Int)
 
     /** The tab at [from] was dropped onto the middle of the tab at [onto], which asks for the two to share a sandbox. */

@@ -79,7 +79,6 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Compa
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.TabViewHolder
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
-import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.NormalTab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.SelectableTab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_DEFAULT_ALPHA
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_NO_REPLACE_ALPHA
@@ -89,6 +88,7 @@ import com.duckduckgo.common.ui.view.gone
 import com.duckduckgo.common.ui.view.hide
 import com.duckduckgo.common.ui.view.hideKeyboard
 import com.duckduckgo.common.ui.view.show
+import com.duckduckgo.common.ui.view.showKeyboard
 import com.duckduckgo.common.ui.view.toPx
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.common.utils.swap
@@ -264,27 +264,26 @@ class TabSwitcherAdapter(
 
     fun isPinned(tabId: String): Boolean = isPinningEnabled && tabId in pinnedTabIds
 
+    /**
+     * The pin shows only on a pinned tab, as a reminder that can be tapped to unpin. Everything a tab can have
+     * done to it, pinning included, is behind the more button.
+     */
     private fun bindPin(holder: TabViewHolder, tab: Tab) {
         val pin = holder.rootView.findViewById<ImageView>(R.id.pin) ?: return
-        val canPin = isPinningEnabled && tab is NormalTab && !tab.isNewTabPage
-        when {
-            // Keeps its width so the title still ends before the selection indicator.
-            tab is SelectableTab -> pin.hide()
-            !canPin -> pin.gone()
-            else -> {
-                val pinned = tab.id in pinnedTabIds
-                pin.setImageResource(if (pinned) R.drawable.ic_pin_solid_16 else R.drawable.ic_pin_16)
-                pin.contentDescription = pin.resources.getString(
-                    if (pinned) R.string.tabUnpinContentDescription else R.string.tabPinContentDescription,
-                )
-                pin.setOnClickListener { itemClickListener.onTabPinToggled(tab.id) }
-                pin.show()
-                if (pinned) {
-                    holder.close.isClickable = false
-                    holder.close.gone()
-                }
-            }
+        val more = holder.rootView.findViewById<ImageView>(R.id.more)
+        val hasControls = isPinningEnabled && tab !is SelectableTab
+        val pinned = hasControls && tab.id in pinnedTabIds
+        // In selection mode both keep their width so the title still ends before the selection indicator.
+        if (tab is SelectableTab) pin.hide() else pin.isVisible = pinned
+        pin.setImageResource(R.drawable.ic_pin_solid_16)
+        pin.contentDescription = pin.resources.getString(R.string.tabUnpinContentDescription)
+        pin.setOnClickListener { itemClickListener.onTabPinToggled(tab.id) }
+        if (pinned) {
+            holder.close.isClickable = false
+            holder.close.gone()
         }
+        more?.isVisible = hasControls
+        more?.setOnClickListener { itemClickListener.onTabMoreRequested(tab, it) }
     }
 
     @VisibleForTesting
@@ -733,6 +732,13 @@ class TabSwitcherAdapter(
             sandboxName.setOnEditorActionListener(null)
             if (sandboxName.text.toString() != sandbox.name) sandboxName.setText(sandbox.name)
             sandboxName.isEnabled = !sandbox.fireproofed
+            sandboxRename.isVisible = !sandbox.fireproofed
+            sandboxRename.contentDescription = context.getString(R.string.sandboxHeaderRename, sandbox.name)
+            sandboxRename.setOnClickListener {
+                sandboxName.requestFocus()
+                sandboxName.setSelection(sandboxName.text.length)
+                sandboxName.showKeyboard()
+            }
             sandboxDelete.isVisible = !sandbox.fireproofed
             val commit = {
                 val typed = sandboxName.text.toString().trim()

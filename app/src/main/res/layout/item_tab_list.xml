@@ -78,6 +78,20 @@
             android:background="@drawable/selectable_circular_ripple"
             android:visibility="gone"
             app:tint="?attr/daxColorPrimaryIcon"
+            app:layout_constraintEnd_toStartOf="@id/more"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageView
+            android:id="@+id/more"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/tabMoreContentDescription"
+            android:padding="4dp"
+            android:src="@drawable/ic_more_24"
+            android:background="@drawable/selectable_circular_ripple"
+            android:visibility="gone"
+            app:tint="?attr/daxColorPrimaryIcon"
             app:layout_constraintEnd_toStartOf="@id/close"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintTop_toTopOf="parent" />

@@ -46,6 +46,8 @@ interface GoogleSessions {
     /** Whether the user has the session connected. */
     val connected: Flow<Boolean>
 
+    fun isConnected(): Boolean
+
     fun hasSavedSession(): Boolean
 
     /**
@@ -83,6 +85,8 @@ class RealGoogleSessions @Inject constructor(
 ) : GoogleSessions, MainProcessLifecycleObserver {
 
     override val connected: Flow<Boolean> = vault.connectedStores.map { it.isNotEmpty() }
+
+    override fun isConnected(): Boolean = vault.connectedStores.value.isNotEmpty()
 
     override fun hasSavedSession(): Boolean = vault.hasSession()
 

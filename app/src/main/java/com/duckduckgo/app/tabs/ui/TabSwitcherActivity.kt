@@ -56,9 +56,12 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.ActivityTabSwitcherBinding
 import com.duckduckgo.app.browser.databinding.PopupTabsMenuBinding
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessionVault
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarObserver
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarView
 import com.duckduckgo.app.browser.omnibar.OmnibarType
+import com.duckduckgo.app.browser.payments.PaymentRequestSites
 import com.duckduckgo.app.browser.sandbox.SharedSandbox
 import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
@@ -140,6 +143,12 @@ class TabSwitcherActivity :
     CoroutineScope {
     override val coroutineContext: CoroutineContext
         get() = SupervisorJob() + dispatchers.main()
+
+    @Inject
+    lateinit var googleSessions: GoogleSessions
+
+    @Inject
+    lateinit var paymentRequestSites: PaymentRequestSites
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -1126,6 +1135,50 @@ class TabSwitcherActivity :
 
     override fun onNewTabRequested(fromOverflowMenu: Boolean) {
         openNewTab(fromOverflowMenu, sandbox = null)
+    }
+
+    /**
+     * Every control a tab has, in one drop-down on its card, so nothing has to be found in the address bar first.
+     */
+    override fun onTabMoreRequested(tab: TabSwitcherItem.Tab, anchor: View) {
+        val url = tab.tabEntity.url
+        val sandbox = tabSandboxes.sharedSandboxOf(tab.id)
+        val popup = android.widget.PopupMenu(this, anchor)
+        fun add(title: String, icon: Int, action: () -> Unit) {
+            popup.menu.add(title).setIcon(icon).setOnMenuItemClickListener { action().let { true } }
+        }
+        if (!tab.isNewTabPage) {
+            val pinned = tabsAdapter.isPinned(tab.id)
+            add(getString(if (pinned) R.string.tabUnpinContentDescription else R.string.tabPinContentDescription), R.drawable.ic_pin_16) {
+                viewModel.onTabPinToggled(tab.id)
+            }
+        }
+        if (tabSandboxes.isSupported()) {
+            if (sandbox == null) {
+                add(getString(R.string.sandboxMenuAdd), R.drawable.ic_sandbox_24) { tabSandboxes.share(tab.id, tabSandboxes.nextNameFor(url)) }
+            } else {
+                add(getString(R.string.sandboxNewTabInSandbox, sandbox.name), CommonR.drawable.ic_add_24) { onSandboxNewTabRequested(sandbox) }
+                add(getString(R.string.sandboxMenuRemove), R.drawable.ic_sandbox_24) { tabSandboxes.makePrivate(tab.id) }
+            }
+        }
+        if (url != null && url.startsWith("https://")) {
+            val allowed = paymentRequestSites.isEnabledFor(url)
+            add(getString(if (allowed) R.string.tabMenuPaymentsDisallow else R.string.tabMenuPaymentsAllow), R.drawable.ic_pay_24) {
+                paymentRequestSites.setEnabledFor(url, !allowed)
+            }
+        }
+        if (googleSessions.isConnected()) {
+            add(getString(R.string.tabMenuGoogleDisconnect), R.drawable.ic_account_solid_24) {
+                googleSessions.disconnect(tabSandboxes.sandboxOf(tab.id) ?: GoogleSessionVault.DEFAULT_STORE, forget = false)
+            }
+        } else if (googleSessions.hasSavedSession()) {
+            add(getString(R.string.tabMenuGoogleConnect), R.drawable.ic_account_24) {
+                googleSessions.connect(tabSandboxes.sandboxOf(tab.id) ?: GoogleSessionVault.DEFAULT_STORE)
+            }
+        }
+        add(getString(R.string.tabMenuClose), CommonR.drawable.ic_close_24) { viewModel.onTabCloseInNormalModeRequested(tab) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) popup.setForceShowIcon(true)
+        popup.show()
     }
 
     override fun onSandboxNewTabRequested(sandbox: SharedSandbox) {
