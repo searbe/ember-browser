@@ -395,6 +395,44 @@ class RealTabSandboxesTest {
     }
 
     @Test
+    fun whenATabHasGoneMissingTwiceThenItsStorageIsDeleted() {
+        val closed = testee.assign("closed")!!
+        testee.assign("open")
+        profiles.existing += closed
+
+        testee.forgetClosedTabs(setOf("open"))
+        assertEquals(closed, testee.sandboxOf("closed"))
+
+        testee.forgetClosedTabs(setOf("open"))
+        testee.cleanUp()
+
+        assertNull(testee.sandboxOf("closed"))
+        assertEquals(listOf(closed), profiles.removed)
+    }
+
+    @Test
+    fun whenATabIsMissingOnceBecauseItIsStillBeingCreatedThenItKeepsItsStorage() {
+        val sandbox = testee.share("a", "Work")!!
+        testee.inherit(newTabId = "new", sourceTabId = "a")
+
+        testee.forgetClosedTabs(setOf("a"))
+        testee.forgetClosedTabs(setOf("a", "new"))
+        testee.forgetClosedTabs(setOf("a", "new"))
+
+        assertEquals(sandbox.profile, testee.sandboxOf("new"))
+    }
+
+    @Test
+    fun whenClosedTabsAreForgottenThenSharedSandboxesStay() {
+        val sandbox = testee.share("a", "Work")!!
+
+        testee.forgetClosedTabs(emptySet())
+        testee.forgetClosedTabs(emptySet())
+
+        assertEquals(listOf(sandbox), testee.sharedSandboxes())
+    }
+
+    @Test
     fun whenProfilesAreNotSupportedThenBindFailsAndCleanUpDoesNothing() {
         profiles.supported = false
         profiles.existing += "sandbox-orphan"

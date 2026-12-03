@@ -487,6 +487,8 @@ class TabDataRepository(
 
         purgeDeletableTabsJob += appCoroutineScope.launch(dispatchers.io()) {
             tabsDao.purgeDeletableTabsAndUpdateSelection()
+            // Some tabs are removed straight from the database, so the sandbox records are checked against it here.
+            tabSandboxes.forgetClosedTabs(tabsDao.tabs().map { it.tabId }.toSet() + tabsDao.getDeletableTabIds())
         }
         purgeDeletableTabsJob.join()
     }

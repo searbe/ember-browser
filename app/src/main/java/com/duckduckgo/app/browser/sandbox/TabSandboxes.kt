@@ -140,6 +140,13 @@ interface TabSandboxes {
     /** Call when the tab closes. Its own storage is deleted by [cleanUp]; a shared sandbox it was in stays. */
     fun leave(tabId: String)
 
+    /**
+     * Forgets tabs that are not among [openTabIds], so that no way of closing a tab can leave its storage behind.
+     * A tab is recorded here just before it is created, so one is only forgotten once it has been missing on two
+     * calls in a row. Shared sandboxes are left alone.
+     */
+    fun forgetClosedTabs(openTabIds: Set<String>)
+
     /** Forgets every tab except [keptTabIds], and every shared sandbox that none of those tabs is in and no fireproofed site uses. */
     fun leaveAllExcept(keptTabIds: Set<String>)
 
@@ -327,6 +334,16 @@ class RealTabSandboxes @Inject constructor(
         if (tabs.contains(tabId)) tabs.edit { remove(tabId) }
     }
 
+    private var missingLastTime = emptySet<String>()
+
+    @Synchronized
+    override fun forgetClosedTabs(openTabIds: Set<String>) {
+        val missing = tabs.all.keys - openTabIds
+        val closed = missing intersect missingLastTime
+        missingLastTime = missing - closed
+        if (closed.isNotEmpty()) tabs.edit { closed.forEach { remove(it) } }
+    }
+
     @Synchronized
     override fun leaveAllExcept(keptTabIds: Set<String>) {
         val leaving = tabs.all.keys - keptTabIds
@@ -466,6 +483,8 @@ object NoTabSandboxes : TabSandboxes {
     override fun inherit(newTabId: String, sourceTabId: String) = Unit
 
     override fun leave(tabId: String) = Unit
+
+    override fun forgetClosedTabs(openTabIds: Set<String>) = Unit
 
     override fun leaveAllExcept(keptTabIds: Set<String>) = Unit
 
