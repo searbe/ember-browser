@@ -275,6 +275,59 @@ class RealTabSandboxesTest {
     }
 
     @Test
+    fun whenASiteIsFireproofedThenItGetsASandboxNamedAfterIt() {
+        testee.syncSiteSandboxes(setOf("example.com"))
+
+        assertEquals("example.com", testee.siteSandboxOf("example.com")?.name)
+        assertEquals(listOf("example.com"), testee.sharedSandboxes().map { it.name })
+    }
+
+    @Test
+    fun whenASiteIsFireproofedFromTheTabShowingItThenTheTabsStorageBecomesItsSandbox() {
+        val own = testee.assign("a")
+        testee.syncSiteSandboxes(setOf("example.com"))
+
+        testee.adoptTabForSite("a", "example.com")
+
+        assertEquals(own, testee.siteSandboxOf("example.com")?.profile)
+        assertEquals(1, testee.sharedSandboxes().size)
+    }
+
+    @Test
+    fun whenASiteIsNoLongerFireproofedThenItsSandboxGoesButItsTabsKeepTheirStorage() {
+        testee.adoptTabForSite("a", "example.com")
+        val profile = testee.sandboxOf("a")
+        profiles.existing += profile!!
+
+        testee.syncSiteSandboxes(emptySet())
+        testee.cleanUp()
+
+        assertNull(testee.siteSandboxOf("example.com"))
+        assertTrue(testee.sharedSandboxes().isEmpty())
+        assertEquals(profile, testee.sandboxOf("a"))
+        assertTrue(profiles.removed.isEmpty())
+    }
+
+    @Test
+    fun whenAllTabsLeaveThenSiteSandboxesStay() {
+        testee.syncSiteSandboxes(setOf("example.com"))
+        testee.share("a", "Other")
+
+        testee.leaveAllExcept(emptySet())
+
+        assertEquals(listOf("example.com"), testee.sharedSandboxes().map { it.name })
+    }
+
+    @Test
+    fun whenASiteIsFireproofedInsideAUserSandboxThenThatSandboxKeepsItsName() {
+        val work = testee.share("a", "Work")!!
+
+        testee.adoptTabForSite("a", "example.com")
+
+        assertEquals(work, testee.siteSandboxOf("example.com"))
+    }
+
+    @Test
     fun whenProfilesAreNotSupportedThenBindFailsAndCleanUpDoesNothing() {
         profiles.supported = false
         profiles.existing += "sandbox-orphan"

@@ -85,6 +85,22 @@ interface TabSandboxes {
     /** Deletes a shared sandbox. Its data goes at the next [cleanUp]. Tabs still in it get new storage with their next WebView. */
     fun deleteSharedSandbox(sandbox: SharedSandbox)
 
+    /** @return the sandbox kept for the fireproofed site [site] (its registrable domain, such as example.com), or null */
+    fun siteSandboxOf(site: String): SharedSandbox?
+
+    /**
+     * Makes the site sandboxes match the fireproofed [sites]: a fireproofed site keeps its cookies and storage in
+     * a shared sandbox named after it, which tabs join when they open the site. A site that is no longer
+     * fireproofed loses the sandbox, but tabs that were in it keep their storage until they close.
+     */
+    fun syncSiteSandboxes(sites: Set<String>)
+
+    /**
+     * Call when the user fireproofs [site] from the tab that shows it. The tab's storage becomes the site's
+     * sandbox, so what the site stored there, such as a sign-in, is what gets kept.
+     */
+    fun adoptTabForSite(tabId: String, site: String)
+
     /** The next tab that is created joins [sandbox]. Follow it with the call that creates the tab. */
     fun openNextTabIn(sandbox: SharedSandbox)
 
@@ -97,7 +113,7 @@ interface TabSandboxes {
     /** Call when the tab closes. Its own storage is deleted by [cleanUp]; a shared sandbox it was in stays. */
     fun leave(tabId: String)
 
-    /** Forgets every tab except [keptTabIds], and every shared sandbox none of those tabs is in. */
+    /** Forgets every tab except [keptTabIds], and every shared sandbox that none of those tabs is in and no fireproofed site uses. */
     fun leaveAllExcept(keptTabIds: Set<String>)
 
     /** Call when [openerTabId] is about to open a pop-up, which must share its storage. */
@@ -128,6 +144,9 @@ class RealTabSandboxes @Inject constructor(
 
     // Profile name to "<creation order>|<display name>".
     private val shared: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(SHARED_FILENAME, multiprocess = false)
+
+    // Fireproofed site to profile name.
+    private val sites: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(SITES_FILENAME, multiprocess = false)
 
     private var expectedChildSandbox: String? = null
     private var nextTabSandbox: String? = null
@@ -160,8 +179,7 @@ class RealTabSandboxes @Inject constructor(
     @Synchronized
     override fun share(tabId: String, name: String): SharedSandbox? {
         val profile = assign(tabId) ?: return null
-        val order = (shared.all.values.mapNotNull { (it as? String)?.substringBefore('|')?.toLongOrNull() }.maxOrNull() ?: 0) + 1
-        shared.edit { putString(profile, "$order|$name") }
+        shared.edit { putString(profile, "${nextOrder()}|$name") }
         return SharedSandbox(profile, name)
     }
 
@@ -176,9 +194,46 @@ class RealTabSandboxes @Inject constructor(
     @Synchronized
     override fun deleteSharedSandbox(sandbox: SharedSandbox) {
         shared.edit { remove(sandbox.profile) }
+        val itsSites = sites.all.filterValues { it == sandbox.profile }.keys
+        if (itsSites.isNotEmpty()) sites.edit { itsSites.forEach { remove(it) } }
         val members = tabs.all.filterValues { it == sandbox.profile }.keys
         if (members.isNotEmpty()) tabs.edit { members.forEach { remove(it) } }
     }
+
+    override fun siteSandboxOf(site: String): SharedSandbox? {
+        val profile = sites.getString(site, null) ?: return null
+        val value = shared.getString(profile, null) ?: return null
+        return SharedSandbox(profile, value.substringAfter('|'))
+    }
+
+    @Synchronized
+    override fun syncSiteSandboxes(sites: Set<String>) {
+        val known = this.sites.all.keys
+        (known - sites).forEach { forgetSite(it) }
+        (sites - known).forEach { site ->
+            val profile = newProfileName()
+            shared.edit { putString(profile, "${nextOrder()}|$site") }
+            this.sites.edit { putString(site, profile) }
+        }
+    }
+
+    @Synchronized
+    override fun adoptTabForSite(tabId: String, site: String) {
+        val profile = assign(tabId) ?: return
+        if (sites.getString(site, null) == profile) return
+        forgetSite(site)
+        if (!shared.contains(profile)) shared.edit { putString(profile, "${nextOrder()}|$site") }
+        sites.edit { putString(site, profile) }
+    }
+
+    // Tabs in the sandbox keep its profile, so nothing a page is using disappears; it is deleted once they close.
+    private fun forgetSite(site: String) {
+        val profile = sites.getString(site, null) ?: return
+        sites.edit { remove(site) }
+        if (shared.getString(profile, null)?.substringAfter('|') == site) shared.edit { remove(profile) }
+    }
+
+    private fun nextOrder(): Long = (shared.all.values.mapNotNull { (it as? String)?.substringBefore('|')?.toLongOrNull() }.maxOrNull() ?: 0) + 1
 
     override fun openNextTabIn(sandbox: SharedSandbox) {
         nextTabSandbox = sandbox.profile
@@ -205,7 +260,8 @@ class RealTabSandboxes @Inject constructor(
         val leaving = tabs.all.keys - keptTabIds
         if (leaving.isNotEmpty()) tabs.edit { leaving.forEach { remove(it) } }
         val stillUsed = tabs.all.values.toSet()
-        val unused = shared.all.keys.filter { it !in stillUsed }
+        val fireproofed = sites.all.values.toSet()
+        val unused = shared.all.keys.filter { it !in stillUsed && it !in fireproofed }
         if (unused.isNotEmpty()) shared.edit { unused.forEach { remove(it) } }
     }
 
@@ -238,6 +294,7 @@ class RealTabSandboxes @Inject constructor(
 
     companion object {
         private const val FILENAME = "com.duckduckgo.app.browser.sandbox.tabs.prefs"
+        private const val SITES_FILENAME = "com.duckduckgo.app.browser.sandbox.sites.prefs"
         private const val SHARED_FILENAME = "com.duckduckgo.app.browser.sandbox.shared.prefs"
         const val PROFILE_PREFIX = "sandbox-"
     }
@@ -309,6 +366,12 @@ object NoTabSandboxes : TabSandboxes {
     override fun makePrivate(tabId: String) = Unit
 
     override fun deleteSharedSandbox(sandbox: SharedSandbox) = Unit
+
+    override fun siteSandboxOf(site: String): SharedSandbox? = null
+
+    override fun syncSiteSandboxes(sites: Set<String>) = Unit
+
+    override fun adoptTabForSite(tabId: String, site: String) = Unit
 
     override fun openNextTabIn(sandbox: SharedSandbox) = Unit
 

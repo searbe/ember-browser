@@ -235,6 +235,7 @@ import com.duckduckgo.app.cta.ui.PrivacyProSkippedOnboardingBottomSheetDialog
 import com.duckduckgo.app.cta.ui.SubscriptionPromoModalCta
 import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteEntity
+import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.fire.fireproofwebsite.data.website
 import com.duckduckgo.app.generalsettings.showonapplaunch.ShowOnAppLaunchScreenNoParams
 import com.duckduckgo.app.global.model.PrivacyShield.UNKNOWN
@@ -339,6 +340,7 @@ import com.duckduckgo.common.utils.edgetoedge.EdgeToEdgeHandler
 import com.duckduckgo.common.utils.extensions.hideKeyboard
 import com.duckduckgo.common.utils.extensions.html
 import com.duckduckgo.common.utils.extensions.showKeyboard
+import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.common.utils.extensions.websiteFromGeoLocationsApiOrigin
 import com.duckduckgo.common.utils.keyboardVisibilityFlow
 import com.duckduckgo.common.utils.playstore.PlayStoreUtils
@@ -822,6 +824,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var tabUserAgents: TabUserAgents
+
+    @Inject
+    lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -2833,6 +2838,23 @@ class BrowserTabFragment :
         return tabSandboxes.assign(tabId)
     }
 
+    /**
+     * A fireproofed site keeps its data in a sandbox of its own, and a tab that opens the site moves into it. A
+     * tab the user put in a sandbox of their choosing stays there.
+     *
+     * @return the sandbox the tab has to move to before loading [url], or null if it can load it where it is
+     */
+    private fun siteSandboxToSwitchTo(url: String): SharedSandbox? {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen || !tabSandboxes.isSupported()) return null
+        val uri = url.toUri()
+        if (uri.scheme != "https" && uri.scheme != "http") return null
+        val target = uri.host?.let { tabSandboxes.siteSandboxOf(it.toTldPlusOneOrSelf()) } ?: return null
+        val current = tabSandboxes.sharedSandboxOf(tabId) ?: return target
+        if (current.profile == target.profile) return null
+        val chosenByUser = tabSandboxes.siteSandboxOf(current.name)?.profile != current.profile
+        return target.takeUnless { chosenByUser }
+    }
+
     private fun showAddToSandboxDialog() {
         val existing = tabSandboxes.sharedSandboxes()
         if (existing.isEmpty()) {
@@ -2985,6 +3007,11 @@ class BrowserTabFragment :
         url: String,
         headers: Map<String, String>,
     ) {
+        siteSandboxToSwitchTo(url)?.let {
+            tabSandboxes.join(tabId, it)
+            resetWebView()
+            tabSandboxes.cleanUp()
+        }
         webView?.let { paymentRequestController.onMainFrameNavigation(it, url) }
         clientBrandHintProvider.setOn(webView?.safeSettings, url)
         hideKeyboard()
@@ -5006,6 +5033,15 @@ class BrowserTabFragment :
     private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
         webViewClient.paymentRequests = paymentRequestController
         webViewClient.googleSession = googleSessionController
+        webViewClient.siteSandboxSwitch = { uri ->
+            val url = uri.toString()
+            (siteSandboxToSwitchTo(url) != null).also { switches -> if (switches) webView?.post { navigate(url, emptyMap()) } }
+        }
+        if (browserMode == BrowserMode.REGULAR) {
+            fireproofWebsiteRepository.getFireproofWebsites().observe(viewLifecycleOwner) { fireproofed ->
+                tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
+            }
+        }
         googleSessionJob?.cancel()
         googleSessionJob = viewLifecycleOwner.lifecycleScope.launch {
             googleSessionController.state.collect {
@@ -5494,6 +5530,11 @@ class BrowserTabFragment :
     }
 
     private fun fireproofWebsiteConfirmation(entity: FireproofWebsiteEntity) {
+        val site = entity.domain.toTldPlusOneOrSelf()
+        if (browserMode == BrowserMode.REGULAR && webView?.url?.toUri()?.host?.toTldPlusOneOrSelf() == site) {
+            tabSandboxes.adoptTabForSite(tabId, site)
+            omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+        }
         binding.rootView
             .makeSnackbarWithNoBottomInset(
                 HtmlCompat.fromHtml(getString(R.string.fireproofWebsiteSnackbarConfirmation, entity.website()), FROM_HTML_MODE_LEGACY),

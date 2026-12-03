@@ -276,6 +276,9 @@ class BrowserWebViewClient @Inject constructor(
     var paymentRequests: PaymentRequestController? = null
     var googleSession: GoogleSessionController? = null
 
+    /** Asked about every link the user follows. Returns true if the tab will load the address itself, in other storage. */
+    var siteSandboxSwitch: ((Uri) -> Boolean)? = null
+
     /**
      * This is the method of url overriding available from API 24 onwards
      */
@@ -285,12 +288,16 @@ class BrowserWebViewClient @Inject constructor(
         request: WebResourceRequest,
     ): Boolean {
         val url = request.url
-        val isMainFrameRedirect = request.isForMainFrame && request.isRedirect
+        val isRedirect = request.isRedirect
+        val hasGesture = request.hasGesture()
+        val isMainFrameRedirect = request.isForMainFrame && isRedirect
         // Reported before the override logic so a reload issued from inside it is not undone by the cancellation below.
         if (isMainFrameRedirect) {
             pageLoadTimeoutWatchdog.onRedirect(url.toString())
         }
-        val overridden = shouldOverride(view, url, request.isForMainFrame, request.isRedirect, request.hasGesture())
+        // Redirects are left alone so that sign-in flows passing through a fireproofed site stay in one tab's storage.
+        val switchesSandbox = request.isForMainFrame && !isRedirect && hasGesture && siteSandboxSwitch?.invoke(url) == true
+        val overridden = switchesSandbox || shouldOverride(view, url, request.isForMainFrame, isRedirect, hasGesture)
         if (request.isForMainFrame && !overridden) {
             paymentRequests?.onMainFrameNavigation(view, url.toString())
             googleSession?.onMainFrameNavigation(url.toString())
