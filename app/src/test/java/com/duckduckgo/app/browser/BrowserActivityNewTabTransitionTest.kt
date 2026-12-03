@@ -37,6 +37,7 @@ import com.duckduckgo.app.browser.mode.SelectedTextSearch
 import com.duckduckgo.app.browser.nativeinput.NativeInputLaunch
 import com.duckduckgo.app.browser.nativeinput.NativeInputManager
 import com.duckduckgo.app.browser.navigation.AppBrowserNav
+import com.duckduckgo.app.browser.sandbox.NoTabSandboxes
 import com.duckduckgo.app.browser.tabs.TabManager
 import com.duckduckgo.app.browser.tabs.TabManager.TabModel
 import com.duckduckgo.app.browser.tabs.adapter.TabPagerAdapter
@@ -121,6 +122,7 @@ class BrowserActivityNewTabTransitionTest {
         browser.swipingTabsFeature = mock { on { isEnabled } doAnswer { swiping } }
         browser.pendingNewTabTransitions = pending
         browser.tabManager = tabManager
+        browser.tabSandboxes = NoTabSandboxes
         browser.currentBrowserMode = BrowserMode.REGULAR
         setField("tabPager\$delegate", lazyOf(pager))
         setField("tabPagerAdapter\$delegate", lazyOf(adapter))
