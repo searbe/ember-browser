@@ -140,7 +140,6 @@ import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
 import com.duckduckgo.app.browser.customtabs.CustomTabActivity
 import com.duckduckgo.app.browser.customtabs.CustomTabPixelNames
 import com.duckduckgo.app.browser.customtabs.CustomTabViewModel.Companion.CUSTOM_TAB_NAME_PREFIX
-import com.duckduckgo.app.browser.databinding.DialogSandboxNameBinding
 import com.duckduckgo.app.browser.databinding.FragmentBrowserTabBinding
 import com.duckduckgo.app.browser.databinding.HttpAuthenticationBinding
 import com.duckduckgo.app.browser.downloader.BlobConverterInjector
@@ -1837,9 +1836,9 @@ class BrowserTabFragment :
         browserNavigationBarIntegration.configureBrowserMenuIcon(resId)
         bottomSheetMenu?.render(viewState = browseMenuState)
         bottomSheetMenu?.sandboxMenuItem?.let { item ->
-            val sandbox = tabSandboxes.sharedSandboxOf(tabId)
+            val sandboxed = tabSandboxes.sharedSandboxOf(tabId) != null
             item.isVisible = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen && tabSandboxes.isSupported()
-            item.label(if (sandbox != null) getString(R.string.sandboxMenuManage, sandbox.name) else getString(R.string.sandboxMenuAdd))
+            item.label(getString(if (sandboxed) R.string.sandboxMenuRemove else R.string.sandboxMenuAdd))
         }
     }
 
@@ -1937,7 +1936,7 @@ class BrowserTabFragment :
                 showUserAgentDialog()
             }
             onMenuItemClicked(sandboxMenuItem) {
-                if (tabSandboxes.sharedSandboxOf(tabId) == null) showAddToSandboxDialog() else showManageSandboxDialog()
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) addTabToNewSandbox() else removeTabFromSandbox()
             }
             onMenuItemClicked(defaultBrowserMenuItem) {
                 viewModel.onSetDefaultBrowserSelected()
@@ -2167,6 +2166,7 @@ class BrowserTabFragment :
         super.onStart()
         if (fragmentIsVisible()) {
             webViewClient.onTabForegrounded()
+            rebindIfStorageChanged()
             googleSessionController.onTabShown()
         }
     }
@@ -2832,6 +2832,17 @@ class BrowserTabFragment :
      * The storage this tab's WebView must use. Every regular tab gets storage of its own unless it was opened
      * as a pop-up or belongs to a shared sandbox. Custom tabs and Fire tabs are left alone.
      */
+    private var boundSandbox: String? = null
+
+    /**
+     * The tab view can move a tab to other storage while this fragment keeps its WebView. A WebView cannot change
+     * storage, so the tab gets a new one the next time it is shown.
+     */
+    private fun rebindIfStorageChanged() {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen || webView == null || !tabSandboxes.isSupported()) return
+        if (tabSandboxes.sandboxOf(tabId) != boundSandbox) reloadInNewWebView()
+    }
+
     private fun tabSandbox(): String? {
         if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return null
         if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
@@ -2850,98 +2861,56 @@ class BrowserTabFragment :
         if (uri.scheme != "https" && uri.scheme != "http") return null
         val target = uri.host?.let { tabSandboxes.siteSandboxOf(it.toTldPlusOneOrSelf()) } ?: return null
         val current = tabSandboxes.sharedSandboxOf(tabId) ?: return target
-        if (current.profile == target.profile) return null
-        val chosenByUser = tabSandboxes.siteSandboxOf(current.name)?.profile != current.profile
-        return target.takeUnless { chosenByUser }
+        return target.takeIf { current.fireproofed && current.profile != target.profile }
     }
 
-    private fun showAddToSandboxDialog() {
-        val existing = tabSandboxes.sharedSandboxes()
-        if (existing.isEmpty()) {
-            showNameSandboxDialog()
-            return
-        }
-        @Suppress("DEPRECATION")
-        RadioListAlertDialogBuilder(requireContext())
-            .setTitle(R.string.sandboxAddDialogTitle)
-            .setMessage(R.string.sandboxAddDialogMessage)
-            .setOptions(existing.map { it.name } + getString(R.string.sandboxAddDialogNew), 1)
-            .setPositiveButton(R.string.sandboxAddDialogConfirm)
-            .setNegativeButton(R.string.cancel)
-            .addEventListener(
-                object : RadioListAlertDialogBuilder.EventListener() {
-                    override fun onPositiveButtonClicked(selectedItem: Int) {
-                        val chosen = existing.getOrNull(selectedItem - 1)
-                        if (chosen == null) showNameSandboxDialog() else joinSandbox(chosen)
-                    }
-                },
-            ).show()
+    /**
+     * A fireproofed site's sandbox is kept for a long time, so only that site belongs in it. A link from it to
+     * another site opens in a new tab with storage of its own, and the tab on the fireproofed site stays as it is.
+     */
+    private fun leavesFireproofedSandbox(url: String): Boolean {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return false
+        val current = tabSandboxes.sharedSandboxOf(tabId)?.takeIf { it.fireproofed } ?: return false
+        val uri = url.toUri()
+        if (uri.scheme != "https" && uri.scheme != "http") return false
+        val site = uri.host?.toTldPlusOneOrSelf() ?: return false
+        return tabSandboxes.siteSandboxOf(site)?.profile != current.profile
     }
 
-    private fun showNameSandboxDialog() {
-        val inputBinding = DialogSandboxNameBinding.inflate(layoutInflater)
-        CustomAlertDialogBuilder(requireActivity())
-            .setTitle(R.string.sandboxNameDialogTitle)
-            .setMessage(R.string.sandboxAddDialogMessage)
-            .setPositiveButton(R.string.sandboxAddDialogConfirm)
-            .setNegativeButton(R.string.cancel)
-            .setView(inputBinding)
-            .addEventListener(
-                object : CustomAlertDialogBuilder.EventListener() {
-                    override fun onPositiveButtonClicked() {
-                        val name = inputBinding.customDialogTextInput.text.trim().ifEmpty {
-                            getString(R.string.sandboxNameDefault, tabSandboxes.sharedSandboxes().size + 1)
-                        }
-                        val sandbox = tabSandboxes.share(tabId, name) ?: return
-                        omnibar.setTabSandboxed(true)
-                        showSandboxMessage(getString(R.string.sandboxSharedMessage, sandbox.name))
-                    }
-
-                    override fun onDialogShown() {
-                        inputBinding.customDialogTextInput.showKeyboardDelayed()
-                    }
-                },
-            ).show()
+    private fun addTabToNewSandbox() {
+        val sandbox = tabSandboxes.share(tabId, tabSandboxes.nextNameFor(webView?.url)) ?: return
+        omnibar.setTabSandboxed(true)
+        showSandboxMessage(getString(R.string.sandboxSharedMessage, sandbox.name))
     }
 
-    private fun joinSandbox(sandbox: SharedSandbox) {
-        tabSandboxes.join(tabId, sandbox)
+    private fun removeTabFromSandbox() {
+        tabSandboxes.makePrivate(tabId)
         reloadInNewWebView()
-        tabSandboxes.cleanUp()
-        showSandboxMessage(getString(R.string.sandboxJoinedMessage, sandbox.name))
+        showSandboxMessage(getString(R.string.sandboxRemovedMessage))
     }
 
-    private fun showManageSandboxDialog() {
+    /**
+     * The choices for a tab in a sandbox, as a drop-down under the address bar. Other sandboxes are not offered
+     * here: tabs are opened in those from the tab view.
+     *
+     * @param newTabOnly true when the user asked for a new tab, so only the two kinds of new tab are offered
+     */
+    private fun showSandboxDropDown(newTabOnly: Boolean = false) {
         val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return
-        StackedAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.sandboxManageDialogTitle, sandbox.name))
-            .setMessage(R.string.sandboxManageDialogMessage)
-            .setStackedButtons(
-                listOf(R.string.sandboxManageNewTab, R.string.sandboxManageRemoveTab, R.string.sandboxManageDelete, R.string.cancel),
-            )
-            .addEventListener(
-                object : StackedAlertDialogBuilder.EventListener() {
-                    override fun onButtonClicked(position: Int) {
-                        when (position) {
-                            0 -> {
-                                tabSandboxes.openNextTabIn(sandbox)
-                                browserActivity?.launchNewTab()
-                            }
-                            1 -> {
-                                tabSandboxes.makePrivate(tabId)
-                                reloadInNewWebView()
-                                showSandboxMessage(getString(R.string.sandboxRemovedMessage))
-                            }
-                            2 -> {
-                                tabSandboxes.deleteSharedSandbox(sandbox)
-                                reloadInNewWebView()
-                                tabSandboxes.cleanUp()
-                                showSandboxMessage(getString(R.string.sandboxDeletedMessage, sandbox.name))
-                            }
-                        }
-                    }
-                },
-            ).show()
+        val anchor = binding.rootView.findViewById<View>(R.id.sandboxButton)?.takeIf { it.isShown } ?: binding.rootView
+        android.widget.PopupMenu(requireContext(), anchor).apply {
+            if (newTabOnly) {
+                menu.add(
+                    R.string.newTabMenuItem,
+                ).setOnMenuItemClickListener { browserActivity?.launchNewTab(animated = true).let { true } }
+            }
+            menu.add(getString(R.string.sandboxNewTabInSandbox, sandbox.name)).setOnMenuItemClickListener {
+                tabSandboxes.openNextTabIn(sandbox)
+                browserActivity?.launchNewTab(animated = true)
+                true
+            }
+            if (!newTabOnly) menu.add(R.string.sandboxMenuRemove).setOnMenuItemClickListener { removeTabFromSandbox().let { true } }
+        }.show()
     }
 
     private fun showSandboxMessage(message: String) {
@@ -3007,10 +2976,15 @@ class BrowserTabFragment :
         url: String,
         headers: Map<String, String>,
     ) {
-        siteSandboxToSwitchTo(url)?.let {
-            tabSandboxes.join(tabId, it)
+        val siteSandbox = siteSandboxToSwitchTo(url)
+        if (siteSandbox != null) {
+            tabSandboxes.join(tabId, siteSandbox)
             resetWebView()
             tabSandboxes.cleanUp()
+        } else if (leavesFireproofedSandbox(url)) {
+            // An address typed in a fireproofed site's tab replaces the page, so the tab leaves the sandbox with it.
+            tabSandboxes.makePrivate(tabId)
+            resetWebView()
         }
         webView?.let { paymentRequestController.onMainFrameNavigation(it, url) }
         clientBrandHintProvider.setOn(webView?.safeSettings, url)
@@ -3159,7 +3133,13 @@ class BrowserTabFragment :
             }
 
             is Command.LaunchNewTab -> {
-                browserActivity?.launchNewTab(animated = true)
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) {
+                    browserActivity?.launchNewTab(
+                        animated = true,
+                    )
+                } else {
+                    showSandboxDropDown(newTabOnly = true)
+                }
             }
 
             is Command.NavigateBackInCustomTab -> {
@@ -4508,7 +4488,7 @@ class BrowserTabFragment :
                 }
 
                 override fun onSandboxPressed() {
-                    showManageSandboxDialog()
+                    showSandboxDropDown()
                 }
 
                 override fun onGoogleSessionPressed() {
@@ -4693,6 +4673,7 @@ class BrowserTabFragment :
             val sandbox = tabSandbox()
             val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
             omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+            boundSandbox = sandbox
             googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
             if (fragmentIsVisible()) googleSessionController.onTabShown()
             if (bindResult.isFailure) {
@@ -5035,7 +5016,11 @@ class BrowserTabFragment :
         webViewClient.googleSession = googleSessionController
         webViewClient.siteSandboxSwitch = { uri ->
             val url = uri.toString()
-            (siteSandboxToSwitchTo(url) != null).also { switches -> if (switches) webView?.post { navigate(url, emptyMap()) } }
+            when {
+                leavesFireproofedSandbox(url) -> true.also { browserActivity?.openInNewTab(url, sourceTabId = null, animated = true) }
+                siteSandboxToSwitchTo(url) != null -> true.also { webView?.post { navigate(url, emptyMap()) } }
+                else -> false
+            }
         }
         if (browserMode == BrowserMode.REGULAR) {
             fireproofWebsiteRepository.getFireproofWebsites().observe(viewLifecycleOwner) { fireproofed ->
@@ -5747,6 +5732,7 @@ class BrowserTabFragment :
         if (!isAdded) return
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
+        rebindIfStorageChanged()
         googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled

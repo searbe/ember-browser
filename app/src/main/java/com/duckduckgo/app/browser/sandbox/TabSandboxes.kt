@@ -21,26 +21,33 @@ import android.content.SharedPreferences
 import android.webkit.WebView
 import androidx.annotation.UiThread
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.duckduckgo.app.browser.googlesession.GoogleSessions
+import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
 import com.duckduckgo.di.scopes.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import logcat.LogPriority.WARN
 import logcat.logcat
 import java.util.UUID
 import javax.inject.Inject
 
 /**
- * A sandbox the user made so that several tabs can share cookies and site storage.
+ * A sandbox that several tabs can share cookies and site storage in.
  *
  * @param profile the name of the WebView profile that holds its data
+ * @param fireproofed true if it is the sandbox of a fireproofed site, which names it and decides how long it lives
  */
-data class SharedSandbox(val profile: String, val name: String)
+data class SharedSandbox(val profile: String, val name: String, val fireproofed: Boolean = false)
 
 /**
  * Keeps tabs apart. Every regular tab has cookies and site storage of its own, in a WebView profile no other
@@ -69,6 +76,26 @@ interface TabSandboxes {
 
     /** Every shared sandbox, oldest first. */
     fun sharedSandboxes(): List<SharedSandbox>
+
+    /** Counts up whenever tabs or sandboxes change, so that views of them can refresh. */
+    val changes: StateFlow<Int>
+
+    /**
+     * A name for a new sandbox made from a tab showing [url]: the site's name and the first number not in use,
+     * such as "Amazon 2".
+     */
+    fun nextNameFor(url: String?): String
+
+    /** Renames a sandbox. Sandboxes of fireproofed sites keep the site's name. */
+    fun rename(sandbox: SharedSandbox, name: String)
+
+    /** Makes two sandboxes change places in the order [sharedSandboxes] lists them. */
+    fun swapOrder(first: SharedSandbox, second: SharedSandbox)
+
+    /** Whether the tab view shows the sandbox folded up, with its tabs hidden. */
+    fun isCollapsed(sandbox: SharedSandbox): Boolean
+
+    fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean)
 
     /** @return the shared sandbox the tab is in, or null if its storage is private to it */
     fun sharedSandboxOf(tabId: String): SharedSandbox?
@@ -148,8 +175,52 @@ class RealTabSandboxes @Inject constructor(
     // Fireproofed site to profile name.
     private val sites: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(SITES_FILENAME, multiprocess = false)
 
+    // Profile names of the sandboxes the tab view shows folded up.
+    private val collapsed: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(COLLAPSED_FILENAME, multiprocess = false)
+
     private var expectedChildSandbox: String? = null
     private var nextTabSandbox: String? = null
+
+    private val _changes = MutableStateFlow(0)
+    override val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> _changes.update { it + 1 } }
+
+    init {
+        // Held in a field because SharedPreferences only keeps weak references to its listeners.
+        listOf(tabs, shared, sites, collapsed).forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+    }
+
+    override fun nextNameFor(url: String?): String {
+        val site = url?.toUri()?.host?.toTldPlusOneOrSelf()
+        // A numeric address has no name in it, so it is used whole.
+        val label = site?.takeIf { it.all { c -> c.isDigit() || c == '.' || c == ':' } } ?: site?.substringBefore('.')?.takeIf { it.isNotBlank() }
+        val base = label?.replaceFirstChar { it.titlecase() } ?: DEFAULT_NAME
+        val taken = sharedSandboxes().map { it.name }.toSet()
+        return generateSequence(1) { it + 1 }.map { "$base $it" }.first { it !in taken }
+    }
+
+    @Synchronized
+    override fun swapOrder(first: SharedSandbox, second: SharedSandbox) {
+        val firstValue = shared.getString(first.profile, null) ?: return
+        val secondValue = shared.getString(second.profile, null) ?: return
+        shared.edit {
+            putString(first.profile, "${secondValue.substringBefore('|')}|${firstValue.substringAfter('|')}")
+            putString(second.profile, "${firstValue.substringBefore('|')}|${secondValue.substringAfter('|')}")
+        }
+    }
+
+    override fun isCollapsed(sandbox: SharedSandbox): Boolean = collapsed.getBoolean(sandbox.profile, false)
+
+    override fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean) {
+        this.collapsed.edit { if (collapsed) putBoolean(sandbox.profile, true) else remove(sandbox.profile) }
+    }
+
+    override fun rename(sandbox: SharedSandbox, name: String) {
+        val value = shared.getString(sandbox.profile, null) ?: return
+        if (name.isBlank() || sandboxWithProfile(sandbox.profile)?.fireproofed == true) return
+        shared.edit { putString(sandbox.profile, "${value.substringBefore('|')}|${name.trim()}") }
+    }
 
     override fun isSupported(): Boolean = profiles.isSupported()
 
@@ -168,19 +239,23 @@ class RealTabSandboxes @Inject constructor(
         shared.all.entries
             .mapNotNull { (profile, value) -> (value as? String)?.let { profile to it } }
             .sortedBy { (_, value) -> value.substringBefore('|').toLongOrNull() ?: 0 }
-            .map { (profile, value) -> SharedSandbox(profile, value.substringAfter('|')) }
+            .map { (profile, value) -> sandbox(profile, value) }
 
-    override fun sharedSandboxOf(tabId: String): SharedSandbox? {
-        val profile = sandboxOf(tabId) ?: return null
-        val value = shared.getString(profile, null) ?: return null
-        return SharedSandbox(profile, value.substringAfter('|'))
+    override fun sharedSandboxOf(tabId: String): SharedSandbox? = sandboxOf(tabId)?.let { sandboxWithProfile(it) }
+
+    private fun sandboxWithProfile(profile: String): SharedSandbox? = shared.getString(profile, null)?.let { sandbox(profile, it) }
+
+    // A sandbox made for a fireproofed site carries the site as its name. One the user made stays theirs even if a site in it is fireproofed.
+    private fun sandbox(profile: String, value: String): SharedSandbox {
+        val name = value.substringAfter('|')
+        return SharedSandbox(profile, name, fireproofed = sites.getString(name, null) == profile)
     }
 
     @Synchronized
     override fun share(tabId: String, name: String): SharedSandbox? {
         val profile = assign(tabId) ?: return null
         shared.edit { putString(profile, "${nextOrder()}|$name") }
-        return SharedSandbox(profile, name)
+        return sandboxWithProfile(profile)
     }
 
     override fun join(tabId: String, sandbox: SharedSandbox) {
@@ -194,17 +269,14 @@ class RealTabSandboxes @Inject constructor(
     @Synchronized
     override fun deleteSharedSandbox(sandbox: SharedSandbox) {
         shared.edit { remove(sandbox.profile) }
+        collapsed.edit { remove(sandbox.profile) }
         val itsSites = sites.all.filterValues { it == sandbox.profile }.keys
         if (itsSites.isNotEmpty()) sites.edit { itsSites.forEach { remove(it) } }
         val members = tabs.all.filterValues { it == sandbox.profile }.keys
         if (members.isNotEmpty()) tabs.edit { members.forEach { remove(it) } }
     }
 
-    override fun siteSandboxOf(site: String): SharedSandbox? {
-        val profile = sites.getString(site, null) ?: return null
-        val value = shared.getString(profile, null) ?: return null
-        return SharedSandbox(profile, value.substringAfter('|'))
-    }
+    override fun siteSandboxOf(site: String): SharedSandbox? = sites.getString(site, null)?.let { sandboxWithProfile(it) }
 
     @Synchronized
     override fun syncSiteSandboxes(sites: Set<String>) {
@@ -294,8 +366,10 @@ class RealTabSandboxes @Inject constructor(
 
     companion object {
         private const val FILENAME = "com.duckduckgo.app.browser.sandbox.tabs.prefs"
+        private const val COLLAPSED_FILENAME = "com.duckduckgo.app.browser.sandbox.collapsed.prefs"
         private const val SITES_FILENAME = "com.duckduckgo.app.browser.sandbox.sites.prefs"
         private const val SHARED_FILENAME = "com.duckduckgo.app.browser.sandbox.shared.prefs"
+        private const val DEFAULT_NAME = "Sandbox"
         const val PROFILE_PREFIX = "sandbox-"
     }
 }
@@ -356,6 +430,18 @@ object NoTabSandboxes : TabSandboxes {
     override fun assign(tabId: String): String? = null
 
     override fun sharedSandboxes(): List<SharedSandbox> = emptyList()
+
+    override val changes: StateFlow<Int> = MutableStateFlow(0)
+
+    override fun nextNameFor(url: String?): String = ""
+
+    override fun rename(sandbox: SharedSandbox, name: String) = Unit
+
+    override fun swapOrder(first: SharedSandbox, second: SharedSandbox) = Unit
+
+    override fun isCollapsed(sandbox: SharedSandbox): Boolean = false
+
+    override fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean) = Unit
 
     override fun sharedSandboxOf(tabId: String): SharedSandbox? = null
 

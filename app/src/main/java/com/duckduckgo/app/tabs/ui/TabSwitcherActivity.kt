@@ -100,7 +100,6 @@ import com.duckduckgo.common.ui.view.button.ButtonType.DESTRUCTIVE
 import com.duckduckgo.common.ui.view.button.ButtonType.GHOST
 import com.duckduckgo.common.ui.view.button.ButtonType.GHOST_ALT
 import com.duckduckgo.common.ui.view.dialog.DaxAlertDialog
-import com.duckduckgo.common.ui.view.dialog.RadioListAlertDialogBuilder
 import com.duckduckgo.common.ui.view.dialog.TextAlertDialogBuilder
 import com.duckduckgo.common.ui.view.getColorFromAttr
 import com.duckduckgo.common.ui.view.gone
@@ -523,6 +522,10 @@ class TabSwitcherActivity :
                 onTabMoved = this::onTabMoved,
                 onTabDraggingStarted = this::onTabDraggingStarted,
                 onTabDraggingFinished = this::onTabDraggingFinished,
+                canReorder = { from, to -> sectionOf(from) != null && sectionOf(from) == sectionOf(to) },
+                canDropOnto = this::canDropTabOnto,
+                onTabDroppedOnTab = this::onTabDroppedOnTab,
+                onSandboxDragChanged = { dragging -> viewModel.onSandboxDragChanged(dragging) },
             )
 
         tabTouchHelper.isSwipeAllowed = { position ->
@@ -531,6 +534,7 @@ class TabSwitcherActivity :
 
         val swipeListener = ItemTouchHelper(tabTouchHelper)
         swipeListener.attachToRecyclerView(tabsRecycler)
+        itemTouchHelper = swipeListener
 
         tabItemDecorator = TabItemDecorator(context = this)
         tabsRecycler.addItemDecoration(tabItemDecorator)
@@ -851,7 +855,7 @@ class TabSwitcherActivity :
                 object : SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int =
                         if (tabsAdapter.getTabSwitcherItem(position).let {
-                                it is TrackersAnimationInfoPanel
+                                it is TrackersAnimationInfoPanel || it is TabSwitcherItem.SandboxHeader
                             }
                         ) {
                             columnCount
@@ -1121,25 +1125,84 @@ class TabSwitcherActivity :
     }
 
     override fun onNewTabRequested(fromOverflowMenu: Boolean) {
-        val sandboxes = if (viewModel.currentMode.value == BrowserMode.REGULAR) tabSandboxes.sharedSandboxes() else emptyList()
-        if (sandboxes.isEmpty()) {
-            openNewTab(fromOverflowMenu, sandbox = null)
-            return
-        }
-        // With shared sandboxes the user chooses where the new tab's cookies and storage live.
-        @Suppress("DEPRECATION")
-        RadioListAlertDialogBuilder(this)
-            .setTitle(R.string.sandboxNewTabDialogTitle)
-            .setOptions(listOf(getString(R.string.sandboxNewTabPrivate)) + sandboxes.map { it.name }, 1)
-            .setPositiveButton(R.string.sandboxNewTabConfirm)
+        openNewTab(fromOverflowMenu, sandbox = null)
+    }
+
+    override fun onSandboxNewTabRequested(sandbox: SharedSandbox) {
+        openNewTab(fromOverflowMenu = false, sandbox = sandbox)
+    }
+
+    override fun onSandboxRenamed(sandbox: SharedSandbox, name: String) {
+        tabSandboxes.rename(sandbox, name)
+    }
+
+    override fun onSandboxDeleteRequested(sandbox: SharedSandbox) {
+        TextAlertDialogBuilder(this)
+            .setTitle(getString(R.string.sandboxDeleteDialogTitle, sandbox.name))
+            .setMessage(R.string.sandboxDeleteDialogMessage)
+            .setPositiveButton(R.string.sandboxDeleteDialogConfirm, DESTRUCTIVE)
             .setNegativeButton(R.string.cancel)
             .addEventListener(
-                object : RadioListAlertDialogBuilder.EventListener() {
-                    override fun onPositiveButtonClicked(selectedItem: Int) {
-                        openNewTab(fromOverflowMenu, sandbox = sandboxes.getOrNull(selectedItem - 2))
+                object : TextAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked() {
+                        tabSandboxes.deleteSharedSandbox(sandbox)
                     }
                 },
             ).show()
+    }
+
+    /**
+     * Dropping a tab onto the middle of another puts the two in one sandbox: the target's, or a new one made from
+     * the target's storage. The dragged tab has to reload on that storage, so the user is asked first.
+     */
+    override fun onTabDroppedOnTab(from: Int, onto: Int) {
+        val dragged = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.Tab ?: return
+        val target = tabsAdapter.getTabSwitcherItem(onto) as? TabSwitcherItem.Tab ?: return
+        val existing = tabSandboxes.sharedSandboxOf(target.id)
+        val newName = tabSandboxes.nextNameFor(target.tabEntity.url)
+        TextAlertDialogBuilder(this)
+            .setTitle(
+                if (existing != null) getString(R.string.sandboxJoinDialogTitle, existing.name) else getString(R.string.sandboxCreateDialogTitle),
+            )
+            .setMessage(
+                if (existing != null) getString(R.string.sandboxJoinDialogMessage) else getString(R.string.sandboxCreateDialogMessage, newName),
+            )
+            .setPositiveButton(R.string.sandboxJoinDialogConfirm)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : TextAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked() {
+                        val sandbox = existing ?: tabSandboxes.share(target.id, newName) ?: return
+                        tabSandboxes.join(dragged.id, sandbox)
+                    }
+                },
+            ).show()
+    }
+
+    private fun canDropTabOnto(from: Int, onto: Int): Boolean {
+        if (viewModel.currentMode.value != BrowserMode.REGULAR || !tabSandboxes.isSupported()) return false
+        val dragged = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.Tab ?: return false
+        val target = tabsAdapter.getTabSwitcherItem(onto) as? TabSwitcherItem.Tab ?: return false
+        val targetSandbox = tabSandboxes.sharedSandboxOf(target.id)
+        return targetSandbox == null || targetSandbox != tabSandboxes.sharedSandboxOf(dragged.id)
+    }
+
+    // Tabs change places within their own section, and sandboxes with each other.
+    private fun sectionOf(position: Int): String? =
+        when (val item = tabsAdapter.getTabSwitcherItem(position)) {
+            is TabSwitcherItem.Tab -> tabSandboxes.sharedSandboxOf(item.id)?.profile ?: ""
+            is TabSwitcherItem.SandboxHeader -> "sandboxes"
+            else -> null
+        }
+
+    private var itemTouchHelper: ItemTouchHelper? = null
+
+    override fun onSandboxCollapseToggled(sandbox: SharedSandbox) {
+        tabSandboxes.setCollapsed(sandbox, !tabSandboxes.isCollapsed(sandbox))
+    }
+
+    override fun onSandboxDragHandleTouched(holder: RecyclerView.ViewHolder) {
+        itemTouchHelper?.startDrag(holder)
     }
 
     private fun openNewTab(fromOverflowMenu: Boolean, sandbox: SharedSandbox?) {
@@ -1173,6 +1236,7 @@ class TabSwitcherActivity :
                 }
                 is TrackersAnimationInfoPanel -> Unit
                 is SelectableTab -> Unit
+                is TabSwitcherItem.SandboxHeader -> Unit
             }
         }
     }
@@ -1181,15 +1245,17 @@ class TabSwitcherActivity :
         from: Int,
         to: Int,
     ) {
-        val canSwapFromIndex = viewModel.tabSwitcherItems.indexOfFirst { it is TabSwitcherItem.Tab }.coerceAtLeast(0)
-        val tabSwitcherItemCount = viewModel.tabSwitcherItems.size
-
-        val canSwap = from in canSwapFromIndex..<tabSwitcherItemCount && to in canSwapFromIndex..<tabSwitcherItemCount
-        if (canSwap) {
+        val movedSandbox = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.SandboxHeader
+        val targetSandbox = tabsAdapter.getTabSwitcherItem(to) as? TabSwitcherItem.SandboxHeader
+        if (movedSandbox != null && targetSandbox != null) {
             tabsAdapter.onTabMoved(from, to)
-            // Adjust indices to account for any leading non-Tab header items (e.g. TrackerAnimationInfoPanel)
-            viewModel.onTabMoved(from - canSwapFromIndex, to - canSwapFromIndex)
+            tabSandboxes.swapOrder(movedSandbox.sandbox, targetSandbox.sandbox)
+            return
         }
+        val moved = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.Tab ?: return
+        val target = tabsAdapter.getTabSwitcherItem(to) as? TabSwitcherItem.Tab ?: return
+        tabsAdapter.onTabMoved(from, to)
+        viewModel.onTabMoved(moved.id, target.id)
     }
 
     private fun onTabDraggingStarted() {
@@ -1204,6 +1270,7 @@ class TabSwitcherActivity :
 
     private fun onTabDraggingFinished() {
         tabsAdapter.onDraggingFinished()
+        viewModel.onTabDraggingFinished()
 
         tabsRecycler.addItemDecoration(tabItemDecorator)
     }

@@ -22,6 +22,7 @@ import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.common.test.api.InMemorySharedPreferences
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -325,6 +326,72 @@ class RealTabSandboxesTest {
         testee.adoptTabForSite("a", "example.com")
 
         assertEquals(work, testee.siteSandboxOf("example.com"))
+    }
+
+    @Test
+    fun whenASandboxIsNamedAfterASiteThenTheFirstFreeNumberIsUsed() {
+        assertEquals("Amazon 1", testee.nextNameFor("https://www.amazon.co.uk/basket"))
+        testee.share("a", "Amazon 1")
+        testee.share("b", "Amazon 3")
+
+        assertEquals("Amazon 2", testee.nextNameFor("https://smile.amazon.co.uk/"))
+        assertEquals("Sandbox 1", testee.nextNameFor(null))
+    }
+
+    @Test
+    fun whenASandboxIsRenamedThenItKeepsItsPlaceAndData() {
+        val first = testee.share("a", "Amazon 1")!!
+        testee.share("b", "Other 1")
+
+        testee.rename(first, "Shopping")
+
+        assertEquals(listOf("Shopping", "Other 1"), testee.sharedSandboxes().map { it.name })
+        assertEquals(first.profile, testee.sharedSandboxOf("a")?.profile)
+    }
+
+    @Test
+    fun whenASiteSandboxIsRenamedThenItKeepsTheSitesName() {
+        testee.syncSiteSandboxes(setOf("example.com"))
+
+        testee.rename(testee.siteSandboxOf("example.com")!!, "Mine")
+
+        assertEquals("example.com", testee.siteSandboxOf("example.com")?.name)
+        assertTrue(testee.siteSandboxOf("example.com")!!.fireproofed)
+    }
+
+    @Test
+    fun whenSandboxesChangeThenTheChangeCounterMoves() {
+        val before = testee.changes.value
+
+        testee.share("a", "Work")
+
+        assertNotEquals(before, testee.changes.value)
+    }
+
+    @Test
+    fun whenTwoSandboxesChangePlacesThenTheyAreListedInTheNewOrder() {
+        val first = testee.share("a", "First")!!
+        val second = testee.share("b", "Second")!!
+
+        testee.swapOrder(first, second)
+
+        assertEquals(listOf("Second", "First"), testee.sharedSandboxes().map { it.name })
+    }
+
+    @Test
+    fun whenASandboxIsCollapsedThenItStaysCollapsedUntilExpandedOrDeleted() {
+        val sandbox = testee.share("a", "Work")!!
+
+        testee.setCollapsed(sandbox, true)
+        assertTrue(testee.isCollapsed(sandbox))
+
+        testee.deleteSharedSandbox(sandbox)
+        assertFalse(testee.isCollapsed(sandbox))
+    }
+
+    @Test
+    fun whenANumericAddressNamesASandboxThenTheWholeAddressIsUsed() {
+        assertEquals("10.0.2.2 1", testee.nextNameFor("http://10.0.2.2:8767/"))
     }
 
     @Test

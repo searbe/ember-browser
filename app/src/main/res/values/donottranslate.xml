@@ -115,28 +115,26 @@
     <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
     <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
     <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
-    <string name="sandboxMenuAdd" instruction="Menu item that puts the current tab in a sandbox, a group of tabs that share cookies and storage">Add Tab to Sandbox</string>
-    <string name="sandboxMenuManage" instruction="Menu item shown while the tab is in a sandbox. The placeholder is the sandbox's name">Sandbox: %1$s</string>
+    <string name="sandboxMenuAdd" instruction="Menu item that puts the current tab in a new sandbox, a group of tabs that share cookies and storage">Add Tab to Sandbox</string>
+    <string name="sandboxMenuRemove" instruction="Menu item that takes the current tab out of its sandbox. The tab reloads with empty storage">Remove Tab from Sandbox</string>
     <string name="sandboxButtonContentDescription" instruction="Accessibility label of the address bar button shown while a tab is in a sandbox">This tab is in a sandbox</string>
-    <string name="sandboxAddDialogTitle" instruction="Title of the dialog for choosing which sandbox the tab goes in">Add tab to sandbox</string>
-    <string name="sandboxAddDialogMessage" instruction="Explains what a sandbox is">Tabs normally keep their cookies and storage to themselves. Tabs in the same sandbox share them.</string>
-    <string name="sandboxAddDialogNew" instruction="Option that makes a new sandbox out of the current tab">New sandbox from this tab</string>
-    <string name="sandboxAddDialogConfirm" instruction="Button that confirms the chosen sandbox">Add</string>
-    <string name="sandboxNameDialogTitle" instruction="Title of the dialog asking for the name of a new sandbox">Name the sandbox</string>
-    <string name="sandboxNameHint" instruction="Hint in the text field for a sandbox's name">Name</string>
-    <string name="sandboxNameDefault" instruction="Name given to a sandbox when the user leaves the name empty. The placeholder is a number">Sandbox %1$d</string>
-    <string name="sandboxSharedMessage" instruction="Message shown after a sandbox is made from a tab. The placeholder is the sandbox's name">This tab\'s cookies and storage are now the sandbox %1$s.</string>
-    <string name="sandboxJoinedMessage" instruction="Message shown after a tab joins a sandbox. The placeholder is the sandbox's name">This tab now uses the cookies and storage of %1$s.</string>
-    <string name="sandboxManageDialogTitle" instruction="Title of the dialog for a tab that is in a sandbox. The placeholder is the sandbox's name">Sandbox: %1$s</string>
-    <string name="sandboxManageDialogMessage" instruction="Explains the choices for a tab in a sandbox">Tabs in this sandbox share cookies and storage. Tabs opened from them join it.</string>
-    <string name="sandboxManageNewTab" instruction="Button that opens a new tab in the same sandbox">New Tab in This Sandbox</string>
-    <string name="sandboxManageRemoveTab" instruction="Button that takes the tab out of the sandbox. The tab reloads with empty storage">Remove Tab from Sandbox</string>
-    <string name="sandboxManageDelete" instruction="Button that deletes the sandbox and all its cookies and storage">Delete Sandbox</string>
+    <string name="sandboxNewTabInSandbox" instruction="Menu item that opens a new tab in the sandbox the current tab is in. The placeholder is the sandbox's name">New Tab in %1$s</string>
+    <string name="sandboxSharedMessage" instruction="Message shown after a sandbox is made from a tab. The placeholder is the sandbox's name">This tab is now in the sandbox %1$s. Drag other tabs onto it in the tab view to add them.</string>
     <string name="sandboxRemovedMessage" instruction="Message shown after a tab is taken out of a sandbox">This tab has its own empty storage again.</string>
-    <string name="sandboxDeletedMessage" instruction="Message shown after a sandbox is deleted. The placeholder is the sandbox's name">Deleted the sandbox %1$s.</string>
-    <string name="sandboxNewTabDialogTitle" instruction="Title of the dialog shown when opening a new tab while sandboxes exist">Open new tab in</string>
-    <string name="sandboxNewTabPrivate" instruction="Option for a new tab that shares nothing with other tabs">A tab of its own</string>
-    <string name="sandboxNewTabConfirm" instruction="Button that opens the new tab">Open</string>
+    <string name="sandboxHeaderNewTab" instruction="Accessibility label of the plus button beside a sandbox in the tab view. The placeholder is the sandbox's name">New tab in %1$s</string>
+    <string name="sandboxHeaderDelete" instruction="Accessibility label of the button that deletes a sandbox in the tab view. The placeholder is the sandbox's name">Delete %1$s</string>
+    <string name="sandboxHeaderCollapse" instruction="Accessibility label of the button that hides a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Hide tabs in %1$s</string>
+    <string name="sandboxHeaderExpand" instruction="Accessibility label of the button that shows a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Show tabs in %1$s</string>
+    <string name="sandboxHeaderMove" instruction="Accessibility label of the handle used to drag a sandbox to another place in the tab view. The placeholder is the sandbox's name">Move %1$s</string>
+    <string name="sandboxHeaderName" instruction="Accessibility label of the editable name of a sandbox in the tab view">Sandbox name</string>
+    <string name="sandboxDeleteDialogTitle" instruction="Title of the dialog confirming that a sandbox should be deleted. The placeholder is the sandbox's name">Delete %1$s?</string>
+    <string name="sandboxDeleteDialogMessage" instruction="Explains what deleting a sandbox does">Its cookies and storage are deleted, so sites in it are signed out. Its tabs stay open and reload with empty storage.</string>
+    <string name="sandboxDeleteDialogConfirm" instruction="Button that confirms deleting a sandbox">Delete</string>
+    <string name="sandboxJoinDialogTitle" instruction="Title of the dialog shown when a tab is dropped onto a tab that is in a sandbox. The placeholder is the sandbox's name">Add tab to %1$s?</string>
+    <string name="sandboxJoinDialogMessage" instruction="Warns what happens to a tab that is added to a sandbox">The tab reloads with the sandbox\'s cookies and storage. What it stored on its own is deleted, and its back history is lost.</string>
+    <string name="sandboxCreateDialogTitle" instruction="Title of the dialog shown when a tab is dropped onto a tab that is not in a sandbox">Put both tabs in a new sandbox?</string>
+    <string name="sandboxCreateDialogMessage" instruction="Warns what happens when two tabs are put in a new sandbox. The placeholder is the new sandbox's name">The tab you dropped onto keeps its storage, which becomes the sandbox %1$s. The tab you dragged reloads with that storage and loses its own.</string>
+    <string name="sandboxJoinDialogConfirm" instruction="Button that confirms adding a tab to a sandbox">Add</string>
     <string name="googleSessionAvailableContentDescription" instruction="Accessibility label of the address bar button that connects the saved Google session so the user can sign in with Google">Connect Google</string>
     <string name="googleSessionConnectedContentDescription" instruction="Accessibility label of the address bar button shown while the Google session is connected. Tapping it offers to disconnect">Google is connected</string>
     <string name="googleSessionFirstTimeTitle" instruction="Title of the dialog shown the first time the user connects Google, before any session is saved">Connect Google?</string>

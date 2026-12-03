@@ -9,8 +9,8 @@ What this fork changes:
 - **Downloads:** pause and resume, automatic retry, progress details, sorting, filtering and multi-select.
 - **Tabs:** pin a tab so nothing closes it, including the Fire Button.
 - **Separate tabs:** every tab has its own cookies and storage, deleted when it closes, so a site cannot follow you from tab to tab.
-- **Sandboxes:** put tabs in a named sandbox when you want them to share cookies and storage, for example to stay signed in.
-- **Fireproofed sites:** fireproofing a site gives it a sandbox of its own, and tabs that open the site join it, so you stay signed in there.
+- **Sandboxes:** put tabs in a sandbox when you want them to share cookies and storage, for example to stay signed in. The tab view shows each sandbox as a section: drag a tab onto another to join them, rename, collapse or reorder sandboxes there.
+- **Fireproofed sites:** fireproofing a site gives it a sandbox of its own, and tabs that open the site join it, so you stay signed in there. Links from it to other sites open in a new tab with separate storage.
 - **Google session:** connect Google when you choose to and it is signed in on whichever tab you look at. Disconnect to delete Google's cookies.
 - **User agent:** make a tab present itself as Chrome, Firefox or Safari.
 - **Full screen:** "Go Full Screen" in the browser menu.
