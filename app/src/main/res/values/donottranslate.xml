@@ -136,6 +136,7 @@
     <string name="sandboxHeaderName" instruction="Accessibility label of the editable name of a sandbox in the tab view">Sandbox name</string>
     <string name="sandboxDeleteDialogTitle" instruction="Title of the dialog confirming that a sandbox should be deleted. The placeholder is the sandbox's name">Delete %1$s?</string>
     <string name="sandboxDeleteDialogMessage" instruction="Explains what deleting a sandbox does">Its cookies and storage are deleted, so sites in it are signed out. Its tabs stay open and reload with empty storage.</string>
+    <string name="sandboxDeleteFireproofedDialogMessage" instruction="Explains what deleting the sandbox of a fireproofed site does">The site is no longer fireproofed. Its cookies and storage are deleted, so you are signed out of it. Its tabs stay open and reload with empty storage.</string>
     <string name="sandboxDeleteDialogConfirm" instruction="Button that confirms deleting a sandbox">Delete</string>
     <string name="sandboxJoinDialogTitle" instruction="Title of the dialog shown when a tab is dropped onto a tab that is in a sandbox. The placeholder is the sandbox's name">Add tab to %1$s?</string>
     <string name="sandboxJoinDialogMessage" instruction="Warns what happens to a tab that is added to a sandbox">The tab reloads with the sandbox\'s cookies and storage. What it stored on its own is deleted, and its back history is lost.</string>

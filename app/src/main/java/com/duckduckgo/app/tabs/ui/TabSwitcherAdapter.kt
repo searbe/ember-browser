@@ -739,7 +739,7 @@ class TabSwitcherAdapter(
                 sandboxName.setSelection(sandboxName.text.length)
                 sandboxName.showKeyboard()
             }
-            sandboxDelete.isVisible = !sandbox.fireproofed
+            sandboxDelete.isVisible = true
             val commit = {
                 val typed = sandboxName.text.toString().trim()
                 if (typed.isEmpty()) {

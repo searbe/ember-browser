@@ -68,6 +68,7 @@ import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.browser.tabs.transition.NewTabTransitionConfigProvider
 import com.duckduckgo.app.browser.tabs.transition.PendingNewTabTransitions
 import com.duckduckgo.app.browser.tabs.transition.capturePicture
+import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.pixels.BrowserModeSwitchSource
 import com.duckduckgo.app.settings.SettingsActivity
 import com.duckduckgo.app.settings.db.SettingsDataStore
@@ -112,6 +113,7 @@ import com.duckduckgo.common.ui.view.toPx
 import com.duckduckgo.common.ui.viewbinding.viewBinding
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.common.utils.edgetoedge.EdgeToEdgeHandler
+import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.dataclearing.api.fire.FireDialogProvider
 import com.duckduckgo.dataclearing.api.fire.FireDialogProvider.FireDialogOrigin.TabSwitcher
 import com.duckduckgo.di.scopes.ActivityScope
@@ -126,6 +128,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority.WARN
 import logcat.asLog
 import logcat.logcat
@@ -149,6 +152,9 @@ class TabSwitcherActivity :
 
     @Inject
     lateinit var paymentRequestSites: PaymentRequestSites
+
+    @Inject
+    lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -1192,16 +1198,30 @@ class TabSwitcherActivity :
     override fun onSandboxDeleteRequested(sandbox: SharedSandbox) {
         TextAlertDialogBuilder(this)
             .setTitle(getString(R.string.sandboxDeleteDialogTitle, sandbox.name))
-            .setMessage(R.string.sandboxDeleteDialogMessage)
+            .setMessage(if (sandbox.fireproofed) R.string.sandboxDeleteFireproofedDialogMessage else R.string.sandboxDeleteDialogMessage)
             .setPositiveButton(R.string.sandboxDeleteDialogConfirm, DESTRUCTIVE)
             .setNegativeButton(R.string.cancel)
             .addEventListener(
                 object : TextAlertDialogBuilder.EventListener() {
                     override fun onPositiveButtonClicked() {
-                        tabSandboxes.deleteSharedSandbox(sandbox)
+                        deleteSandbox(sandbox)
                     }
                 },
             ).show()
+    }
+
+    // A fireproofed site's sandbox would come straight back, so its fireproofing goes with it.
+    private fun deleteSandbox(sandbox: SharedSandbox) {
+        launch {
+            if (sandbox.fireproofed) {
+                withContext(dispatchers.io()) {
+                    fireproofWebsiteRepository.fireproofWebsitesSync()
+                        .filter { it.domain.toTldPlusOneOrSelf() == sandbox.name }
+                        .forEach { fireproofWebsiteRepository.removeFireproofWebsite(it) }
+                }
+            }
+            tabSandboxes.deleteSharedSandbox(sandbox)
+        }
     }
 
     /**
