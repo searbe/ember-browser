@@ -22,6 +22,7 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.Toolbar
 import com.airbnb.lottie.LottieAnimationView
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.omnibar.Omnibar.ItemPressedListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.LogoClickListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.NativeInputLaunchListener
@@ -59,6 +60,7 @@ interface OmnibarView {
     fun setMenuHighlighted(highlighted: Boolean)
     fun setPaymentRequestState(state: PaymentRequestState)
     fun setTabSandboxed(sandboxed: Boolean)
+    fun setGoogleSessionState(state: GoogleSessionState)
     fun show()
     fun gone()
 }

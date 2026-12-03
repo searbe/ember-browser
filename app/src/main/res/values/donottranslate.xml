@@ -122,4 +122,16 @@
     <string name="sandboxLeaveDialogTitle" instruction="Title of the dialog confirming that the tab should leave its sandbox">Leave the sandbox?</string>
     <string name="sandboxLeaveDialogMessage" instruction="Explains what leaving the sandbox does">The cookies and storage this tab collected are deleted, and the page reloads with the ones your other tabs share.</string>
     <string name="sandboxLeaveDialogConfirm" instruction="Button that confirms leaving the sandbox">Leave</string>
+    <string name="googleSessionAvailableContentDescription" instruction="Accessibility label of the address bar button that connects the saved Google session so the user can sign in with Google">Connect Google</string>
+    <string name="googleSessionConnectedContentDescription" instruction="Accessibility label of the address bar button shown while the Google session is connected. Tapping it offers to disconnect">Google is connected</string>
+    <string name="googleSessionFirstTimeTitle" instruction="Title of the dialog shown the first time the user connects Google, before any session is saved">Connect Google?</string>
+    <string name="googleSessionFirstTimeMessage" instruction="Explains the first-time flow">Sign in on Google\'s page as usual. When you disconnect, this browser saves the session for next time and deletes Google\'s cookies, so Google is signed out until you connect again.</string>
+    <string name="googleSessionFirstTimeConfirm" instruction="Button that confirms connecting Google for the first time">Connect</string>
+    <string name="googleSessionConnectedMessage" instruction="Message shown after the saved Google session is connected">Google connected. Tap the person icon to disconnect.</string>
+    <string name="googleSessionConnectFailedMessage" instruction="Message shown when the saved Google session could not be connected">Couldn\'t connect Google. Try again.</string>
+    <string name="googleSessionDisconnectTitle" instruction="Title of the dialog shown when the user taps the connected Google icon">Disconnect Google?</string>
+    <string name="googleSessionDisconnectMessage" instruction="Explains what disconnecting does">Google\'s cookies are deleted from this browser, so Google and YouTube are signed out. Sites you signed in to with Google stay signed in.</string>
+    <string name="googleSessionDisconnectAndSave" instruction="Dialog button: remove Google's cookies from the browser and keep the session saved for next time">Disconnect</string>
+    <string name="googleSessionDisconnectAndForget" instruction="Dialog button: remove Google's cookies and also delete the saved session, so the next connection needs the Google password again">Disconnect and Forget Session</string>
+    <string name="googleSessionDisconnectedMessage" instruction="Message shown after Google is disconnected">Google disconnected.</string>
 </resources>

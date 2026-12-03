@@ -91,7 +91,7 @@ class FireproofWebsitesViewModelTest {
             .build()
         fireproofWebsiteDao = db.fireproofWebsiteDao()
         viewModel = FireproofWebsitesViewModel(
-            FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, coroutineRule.testDispatcherProvider, lazyFaviconManager),
+            FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, coroutineRule.testDispatcherProvider, lazyFaviconManager, com.duckduckgo.app.tabs.pinned.NoPinnedTabs),
             coroutineRule.testDispatcherProvider,
             mockPixel,
             mockSettingsDataStore,

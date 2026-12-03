@@ -66,6 +66,7 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.IncludeCustomTabToolbarBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
 import com.duckduckgo.app.browser.databinding.IncludeNewCustomTabToolbarBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.nativeinput.applyDuckAiIconStyling
 import com.duckduckgo.app.browser.omnibar.Omnibar.ItemPressedListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.LogoClickListener
@@ -346,6 +347,8 @@ class OmnibarLayout @JvmOverloads constructor(
     private var paymentRequestButtonAllowed = false
     private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
     private var tabSandboxed = false
+    private val googleSessionButton: ImageView by lazy { findViewById(R.id.googleSessionButton) }
+    private var googleSessionState = GoogleSessionState.HIDDEN
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -541,6 +544,9 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         sandboxButton.setOnClickListener {
             omnibarItemPressedListener?.onSandboxPressed()
+        }
+        googleSessionButton.setOnClickListener {
+            omnibarItemPressedListener?.onGoogleSessionPressed()
         }
         duckAIHeader.setOnClickListener {
             viewModel.onDuckAiHeaderClicked()
@@ -775,8 +781,19 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
     }
 
+    override fun setGoogleSessionState(state: GoogleSessionState) {
+        googleSessionState = state
+        renderPaymentRequestButton()
+    }
+
     private fun renderPaymentRequestButton() {
         sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
+        val googleConnected = googleSessionState == GoogleSessionState.CONNECTED
+        googleSessionButton.isVisible = paymentRequestButtonAllowed && googleSessionState != GoogleSessionState.HIDDEN
+        googleSessionButton.setImageResource(if (googleConnected) R.drawable.ic_account_solid_24 else R.drawable.ic_account_24)
+        googleSessionButton.contentDescription = context.getString(
+            if (googleConnected) R.string.googleSessionConnectedContentDescription else R.string.googleSessionAvailableContentDescription,
+        )
         val enabled = paymentRequestState == PaymentRequestState.ENABLED
         paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
         paymentRequestButton.setImageResource(if (enabled) R.drawable.ic_pay_solid_24 else R.drawable.ic_pay_24)

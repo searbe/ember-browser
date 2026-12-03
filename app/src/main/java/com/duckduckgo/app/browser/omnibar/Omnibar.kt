@@ -31,6 +31,7 @@ import com.duckduckgo.app.browser.BrowserTabFragment.Companion.KEYBOARD_DELAY
 import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.databinding.FragmentBrowserTabBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.omnibar.model.Decoration
 import com.duckduckgo.app.browser.omnibar.model.Decoration.DisableVoiceSearch
 import com.duckduckgo.app.browser.omnibar.model.Decoration.HighlightOmnibarItem
@@ -87,6 +88,8 @@ class Omnibar(
         fun onPaymentRequestPressed()
 
         fun onSandboxPressed()
+
+        fun onGoogleSessionPressed()
 
         fun onDuckChatButtonPressed(anchor: View)
 
@@ -461,6 +464,10 @@ class Omnibar(
                 binding.rootView.requestLayout()
             }
         }
+    }
+
+    fun setGoogleSessionState(state: GoogleSessionState) {
+        omnibarView.setGoogleSessionState(state)
     }
 
     fun setTabSandboxed(sandboxed: Boolean) {

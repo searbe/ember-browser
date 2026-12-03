@@ -57,6 +57,7 @@ import com.duckduckgo.app.browser.applinks.AppSchemeInterceptionFeature
 import com.duckduckgo.app.browser.certificates.rootstore.CertificateValidationState
 import com.duckduckgo.app.browser.certificates.rootstore.TrustedCertificateStore
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
 import com.duckduckgo.app.browser.logindetection.DOMLoginDetector
 import com.duckduckgo.app.browser.logindetection.WebNavigationEvent
@@ -273,6 +274,7 @@ class BrowserWebViewClient @Inject constructor(
     }
 
     var paymentRequests: PaymentRequestController? = null
+    var googleSession: GoogleSessionController? = null
 
     /**
      * This is the method of url overriding available from API 24 onwards
@@ -291,6 +293,7 @@ class BrowserWebViewClient @Inject constructor(
         val overridden = shouldOverride(view, url, request.isForMainFrame, request.isRedirect, request.hasGesture())
         if (request.isForMainFrame && !overridden) {
             paymentRequests?.onMainFrameNavigation(view, url.toString())
+            googleSession?.onMainFrameNavigation(url.toString())
         }
         if (request.isForMainFrame) {
             webViewClientListener?.onMainFrameNavigationDecided(loadsInThisTab = !overridden)
@@ -673,6 +676,7 @@ class BrowserWebViewClient @Inject constructor(
         if (paymentRequests?.onMainFrameNavigation(webView, url) == true) {
             webView.reload()
         }
+        googleSession?.onMainFrameNavigation(url)
 
         // Handle app-scheme URLs that bypass shouldOverrideUrlLoading (e.g., window.open with intent:// URLs)
         if (url != null && interceptAppSchemeUrl(webView, url)) {
@@ -961,7 +965,10 @@ class BrowserWebViewClient @Inject constructor(
                     pageLoadTimeoutWatchdog.onMainFrameRequest(request.url.toString())
                 }
                 if (request.isForMainFrame && !request.isSpeculativeLoad()) updateGesturedPost(request, webView.url)
-                if (PaymentRequestController.isGooglePayScript(request.url)) paymentRequests?.onPaymentAttempted()
+                request.url?.let { url ->
+                    if (PaymentRequestController.isGooglePayScript(url)) paymentRequests?.onPaymentAttempted()
+                    googleSession?.onResourceRequested(url)
+                }
                 webView.url
             }
             logcat(VERBOSE) { "Intercepting resource ${request.url} type:${request.method} on page $documentUrl" }

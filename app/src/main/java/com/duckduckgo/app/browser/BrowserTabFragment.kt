@@ -151,6 +151,8 @@ import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExterna
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.ErrorAccessingMediaApp
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.MediaCaptured
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.NoMediaCaptured
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.history.NavigationHistorySheet
 import com.duckduckgo.app.browser.history.NavigationHistorySheet.NavigationHistorySheetListener
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
@@ -821,6 +823,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
+
+    @Inject
+    lateinit var googleSessionController: GoogleSessionController
 
     private lateinit var omnibar: Omnibar
 
@@ -2760,6 +2765,59 @@ class BrowserTabFragment :
     /**
      * The sandbox this tab's WebView belongs in, if any. A tab opened by another tab joins its opener's sandbox.
      */
+    private var googleSessionJob: Job? = null
+    private var googleSessionState = GoogleSessionState.HIDDEN
+
+    private fun onOmnibarGoogleSessionPressed() {
+        when (googleSessionState) {
+            GoogleSessionState.HIDDEN -> Unit
+            GoogleSessionState.CONNECTED -> confirmDisconnectGoogle()
+            GoogleSessionState.AVAILABLE -> if (googleSessionController.hasSavedSession()) connectGoogle() else confirmFirstGoogleConnection()
+        }
+    }
+
+    private fun confirmFirstGoogleConnection() {
+        TextAlertDialogBuilder(requireContext())
+            .setTitle(R.string.googleSessionFirstTimeTitle)
+            .setMessage(R.string.googleSessionFirstTimeMessage)
+            .setPositiveButton(R.string.googleSessionFirstTimeConfirm)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : TextAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked() {
+                        connectGoogle()
+                    }
+                },
+            ).show()
+    }
+
+    private fun connectGoogle() {
+        val connected = googleSessionController.connect()
+        val message = if (connected) R.string.googleSessionConnectedMessage else R.string.googleSessionConnectFailedMessage
+        binding.rootView.makeSnackbarWithNoBottomInset(getString(message), Snackbar.LENGTH_LONG).show()
+        if (connected) webView?.reload()
+    }
+
+    private fun confirmDisconnectGoogle() {
+        StackedAlertDialogBuilder(requireContext())
+            .setTitle(R.string.googleSessionDisconnectTitle)
+            .setMessage(R.string.googleSessionDisconnectMessage)
+            .setStackedButtons(listOf(R.string.googleSessionDisconnectAndSave, R.string.googleSessionDisconnectAndForget, R.string.cancel))
+            .addEventListener(
+                object : StackedAlertDialogBuilder.EventListener() {
+                    override fun onButtonClicked(position: Int) {
+                        if (position > 1) return
+                        googleSessionController.disconnect(forget = position == 1)
+                        binding.rootView.makeSnackbarWithNoBottomInset(
+                            getString(R.string.googleSessionDisconnectedMessage),
+                            Snackbar.LENGTH_LONG,
+                        ).show()
+                        webView?.reload()
+                    }
+                },
+            ).show()
+    }
+
     private fun tabSandbox(): String? {
         if (browserMode != BrowserMode.REGULAR) return null
         if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
@@ -4347,6 +4405,10 @@ class BrowserTabFragment :
                     confirmLeaveSandbox()
                 }
 
+                override fun onGoogleSessionPressed() {
+                    onOmnibarGoogleSessionPressed()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4525,6 +4587,7 @@ class BrowserTabFragment :
             val sandbox = tabSandbox()
             val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
             omnibar.setTabSandboxed(sandbox != null)
+            googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
             if (bindResult.isFailure) {
                 // A tab that was promised storage of its own must not quietly fall back to the shared one.
                 if (browserMode != BrowserMode.REGULAR || sandbox != null) {
@@ -4862,6 +4925,14 @@ class BrowserTabFragment :
 
     private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
         webViewClient.paymentRequests = paymentRequestController
+        webViewClient.googleSession = googleSessionController
+        googleSessionJob?.cancel()
+        googleSessionJob = viewLifecycleOwner.lifecycleScope.launch {
+            googleSessionController.state.collect {
+                googleSessionState = it
+                omnibar.setGoogleSessionState(it)
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch(dispatchers.main()) {
             paymentRequestController.attach(webView)
         }
