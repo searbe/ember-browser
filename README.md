@@ -8,12 +8,18 @@ What this fork changes:
 
 - **Downloads:** pause and resume, automatic retry, progress details, sorting, filtering and multi-select.
 - **Tabs:** pin a tab so nothing closes it, including the Fire Button.
+- **Sandbox:** give a tab its own cookies and storage, deleted when it closes.
+- **Google session:** sign in with Google when you choose to, then disconnect and delete Google's cookies.
+- **User agent:** make a tab present itself as Chrome, Firefox or Safari.
 - **Full screen:** "Go Full Screen" in the browser menu.
 - **Payment apps:** Google Pay on websites, off until you turn it on for a site.
 - **Viewport:** the page is resized once, not on every frame, when the toolbars hide or show.
 - **Look:** its own icon set and launcher icon. The sources are in [design/](design/README.md).
 
 The app still uses DuckDuckGo's search and services, and most text inside it still says DuckDuckGo.
+
+Builds are on the [releases page](https://github.com/searbe/ember-browser/releases). They are signed with a
+debug key and install beside the DuckDuckGo app.
 
 DuckDuckGo's own README follows.
 
