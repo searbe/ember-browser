@@ -160,6 +160,7 @@ class FileDownloadCallback @Inject constructor(
         val downloadStartedMessage = ShowDownloadStartedMessage(
             messageId = string.downloadsDownloadStartedMessage,
             fileName = downloadItem.fileName,
+            contentLength = downloadItem.contentLength,
         )
         fileDownloadNotificationManager.showDownloadInProgressNotification(downloadItem.downloadId, downloadItem.fileName)
         inOrder {

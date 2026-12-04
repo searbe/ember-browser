@@ -115,6 +115,7 @@
     <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
     <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
     <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
+    <string name="downloadsDownloadStartedActionName" instruction="Button on the message shown when a download starts. Opens the list of downloads">View in Downloads</string>
     <string name="tabMoreContentDescription" instruction="Accessibility label of the button on a tab in the tab view that opens the tab's controls">Tab options</string>
     <string name="tabMenuPaymentsAllow" instruction="Tab menu item that lets the tab's site open payment apps such as Google Pay">Allow Payment Apps on This Site</string>
     <string name="tabMenuPaymentsDisallow" instruction="Tab menu item that stops the tab's site opening payment apps">Stop Allowing Payment Apps</string>

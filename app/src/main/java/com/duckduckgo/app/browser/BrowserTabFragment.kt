@@ -45,6 +45,7 @@ import android.provider.MediaStore
 import android.text.Spanned
 import android.text.SpannedString
 import android.text.TextUtils
+import android.text.format.Formatter
 import android.view.ContextMenu
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -67,6 +68,7 @@ import android.webkit.WebView.HitTestResult.IMAGE_TYPE
 import android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
 import android.webkit.WebView.HitTestResult.UNKNOWN_TYPE
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
@@ -88,6 +90,7 @@ import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.postDelayed
+import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commitNow
@@ -2365,9 +2368,28 @@ class BrowserTabFragment :
         }
     }
 
+    // The size the WebView gave for the download it last handed over, for the message shown when that download starts.
+    private var reportedDownloadSize = 0L
+
     @SuppressLint("WrongConstant")
     private fun downloadStarted(command: DownloadCommand.ShowDownloadStartedMessage) {
-        view?.makeSnackbarWithNoBottomInset(getString(command.messageId, command.fileName), DOWNLOAD_SNACKBAR_LENGTH)?.show()
+        // Shows what is being downloaded and how big it is, with a way straight to the downloads list.
+        val bytes = command.contentLength.takeIf { it > 0 } ?: reportedDownloadSize
+        reportedDownloadSize = 0
+        val size = bytes.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(requireContext(), it) }
+        val text = if (size != null) "${command.fileName}\n$size" else command.fileName
+        view?.makeSnackbarWithNoBottomInset(text, DOWNLOAD_SNACKBAR_LENGTH)?.apply {
+            getView().findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                setCompoundDrawablesRelativeWithIntrinsicBounds(com.duckduckgo.mobile.android.R.drawable.ic_downloads_24, 0, 0, 0)
+                // The message's background follows the theme, so the icon takes the text's colour to stay visible.
+                TextViewCompat.setCompoundDrawableTintList(this, textColors)
+                compoundDrawablePadding = 12.toPx()
+                contentDescription = getString(command.messageId, command.fileName)
+            }
+            setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+        }?.show()
     }
 
     private fun downloadFailed(command: DownloadCommand.ShowDownloadFailedMessage) {
@@ -4721,7 +4743,8 @@ class BrowserTabFragment :
                 it.setStripImeInsetsEnabled(stripImeInsets)
             }
 
-            it.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            it.setDownloadListener { url, _, contentDisposition, mimeType, contentLength ->
+                reportedDownloadSize = contentLength
                 webViewClient.onDownloadStarted()
                 lifecycleScope.launch(dispatchers.main()) {
                     viewModel.requestFileDownload(it, url, contentDisposition, mimeType, true, isBlobDownloadWebViewFeatureEnabled(it))
