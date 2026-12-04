@@ -212,8 +212,8 @@ class BrowserNavigationBarViewModelTest {
             testee.setViewMode(BrowserNavigationBarView.ViewMode.NewTab)
 
             val updated = awaitItem()
-            Assert.assertFalse(updated.newTabButtonVisible)
-            Assert.assertTrue(updated.autofillButtonVisible)
+            Assert.assertTrue(updated.newTabButtonVisible)
+            Assert.assertFalse(updated.autofillButtonVisible)
             // unchanged flags
             Assert.assertTrue(updated.tabsButtonVisible)
             Assert.assertTrue(updated.bookmarksButtonVisible)

@@ -22,7 +22,6 @@ import com.duckduckgo.autofill.api.InternalTestUserChecker
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.di.scopes.AppScope
 import dev.zacsweers.metro.ContributesBinding
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @ContributesBinding(AppScope::class)
@@ -33,63 +32,16 @@ class AutofillCapabilityCheckerImpl @Inject constructor(
     private val dispatcherProvider: DispatcherProvider,
 ) : AutofillCapabilityChecker {
 
-    override suspend fun canInjectCredentialsToWebView(url: String): Boolean = withContext(dispatcherProvider.io()) {
-        if (!isSecureAutofillAvailable()) return@withContext false
-        if (!isAutofillEnabledByConfiguration(url)) return@withContext false
-        if (!isAutofillEnabledByUser()) return@withContext false
+    // Ember has no password manager of its own: logins are left to the one selected in Android, which fills web
+    // pages through the system's autofill. Nothing is filled, saved, generated or listed by the app itself.
+    // Email Protection does not depend on these and keeps working.
+    override suspend fun canInjectCredentialsToWebView(url: String): Boolean = false
 
-        if (isInternalTester()) return@withContext true
+    override suspend fun canSaveCredentialsFromWebView(url: String): Boolean = false
 
-        return@withContext autofillFeature.canInjectCredentials().isEnabled()
-    }
+    override suspend fun canGeneratePasswordFromWebView(url: String): Boolean = false
 
-    override suspend fun canSaveCredentialsFromWebView(url: String): Boolean = withContext(dispatcherProvider.io()) {
-        if (!isSecureAutofillAvailable()) return@withContext false
-        if (!isAutofillEnabledByConfiguration(url)) return@withContext false
-        if (!isAutofillEnabledByUser()) return@withContext false
-
-        if (isInternalTester()) return@withContext true
-
-        return@withContext autofillFeature.canSaveCredentials().isEnabled()
-    }
-
-    override suspend fun canGeneratePasswordFromWebView(url: String): Boolean = withContext(dispatcherProvider.io()) {
-        if (!isSecureAutofillAvailable()) return@withContext false
-        if (!isAutofillEnabledByConfiguration(url)) return@withContext false
-        if (!isAutofillEnabledByUser()) return@withContext false
-
-        if (isInternalTester()) return@withContext true
-
-        return@withContext autofillFeature.canGeneratePasswords().isEnabled()
-    }
-
-    /**
-     * Because the credential management screen handles the states where the user has toggled autofill off, or the device can't support it,
-     * this feature is not dependent those checks.
-     *
-     * We purposely don't couple this check against [isSecureAutofillAvailable] or [isAutofillEnabledByUser].
-     */
-    override suspend fun canAccessCredentialManagementScreen(): Boolean = withContext(dispatcherProvider.io()) {
-        if (isInternalTester()) return@withContext true
-        if (!isGlobalFeatureEnabled()) return@withContext false
-        return@withContext autofillFeature.canAccessCredentialManagement().isEnabled()
-    }
-
-    private suspend fun isInternalTester(): Boolean {
-        return withContext(dispatcherProvider.io()) {
-            internalTestUserChecker.isInternalTestUser
-        }
-    }
-
-    private suspend fun isGlobalFeatureEnabled(): Boolean {
-        return withContext(dispatcherProvider.io()) {
-            autofillFeature.self().isEnabled()
-        }
-    }
+    override suspend fun canAccessCredentialManagementScreen(): Boolean = false
 
     override suspend fun isAutofillEnabledByConfiguration(url: String) = autofillGlobalCapabilityChecker.isAutofillEnabledByConfiguration(url)
-
-    private suspend fun isSecureAutofillAvailable() = autofillGlobalCapabilityChecker.isSecureAutofillAvailable()
-
-    private suspend fun isAutofillEnabledByUser() = autofillGlobalCapabilityChecker.isAutofillEnabledByUser()
 }
