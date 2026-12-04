@@ -28,9 +28,9 @@ import org.junit.Test
 class FireAnimationTest {
 
     @Test
-    fun whenAvailableFireAnimationsThenContainsAllFiveOptions() {
+    fun whenAvailableFireAnimationsThenEmberComesFirstOfSixOptions() {
         assertEquals(
-            listOf(Inferno, HeroFire, HeroWater, HeroAbstract, None),
+            listOf(FireAnimation.Ember, Inferno, HeroFire, HeroWater, HeroAbstract, None),
             availableFireAnimations(),
         )
     }

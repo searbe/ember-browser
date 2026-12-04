@@ -41,7 +41,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.airbnb.lottie.RenderMode
 import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.databinding.SheetFireSingleTabBinding
+import com.duckduckgo.app.fire.ember.EmberBurn
 import com.duckduckgo.app.global.view.SingleTabFireDialogViewModel.Command
+import com.duckduckgo.app.settings.clear.FireAnimation
 import com.duckduckgo.app.settings.db.SettingsDataStore
 import com.duckduckgo.appbuildconfig.api.AppBuildConfig
 import com.duckduckgo.codegen.annotations.InjectWith
@@ -366,6 +368,7 @@ class SingleTabFireDialog : BottomSheetDialogFragment(), FireDialog {
             setAndPropagateUpFitsSystemWindows(false)
             renderMode = RenderMode.SOFTWARE
             enableMergePathsForKitKatAndAbove(true)
+            if (settingsDataStore.selectedFireAnimation == FireAnimation.Ember) EmberBurn.attachTo(this)
         }
     }
 
