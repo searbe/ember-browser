@@ -2404,20 +2404,21 @@ class BrowserTabFragment :
                     getString(command.messageId, command.fileName),
                     Snackbar.LENGTH_LONG,
                 )?.apply {
-                    this.setAction(R.string.downloadsDownloadFinishedActionName) {
-                        activity?.let {
-                            val result = downloadsFileActions.openFile(it, File(command.filePath))
-                            if (!result) {
-                                view
-                                    .makeSnackbarWithNoBottomInset(
-                                        text = getString(R.string.downloadsCannotOpenFileErrorMessage),
-                                        duration = Snackbar.LENGTH_LONG,
-                                    ).show()
-                            }
-                        }
+                    setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+                    // The button leads to the list of downloads. Tapping the message itself opens the file.
+                    getView().findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.setOnClickListener {
+                        dismiss()
+                        openDownloadedFile(command.filePath)
                     }
                 }
         view?.postDelayed({ downloadSucceededSnackbar?.show() }, DOWNLOAD_SNACKBAR_DELAY)
+    }
+
+    private fun openDownloadedFile(filePath: String) {
+        val activity = activity ?: return
+        if (!downloadsFileActions.openFile(activity, File(filePath))) {
+            view?.makeSnackbarWithNoBottomInset(getString(R.string.downloadsCannotOpenFileErrorMessage), Snackbar.LENGTH_LONG)?.show()
+        }
     }
 
     private fun addTabsObserver() {
