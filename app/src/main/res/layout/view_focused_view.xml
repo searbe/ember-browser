@@ -31,10 +31,10 @@
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="@dimen/homeTabDdgLogoTopMargin"
             android:adjustViewBounds="true"
-            android:contentDescription="@string/duckDuckGoLogoDescription"
+            android:contentDescription="@string/emberLogoDescription"
             android:maxWidth="180dp"
             android:maxHeight="180dp"
-            app:srcCompat="@drawable/logo_full"
+            app:srcCompat="@drawable/logo_ember_full"
             android:visibility="gone" />
 
         <include
