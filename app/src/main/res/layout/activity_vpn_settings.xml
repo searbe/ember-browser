@@ -145,6 +145,53 @@
                     android:text="@string/vpnForgetLogin"
                     app:buttonSize="standard" />
             </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/appsSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.duckduckgo.common.ui.view.divider.HorizontalDivider
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <com.duckduckgo.common.ui.view.text.DaxTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/keyline_4"
+                    android:paddingTop="@dimen/keyline_4"
+                    android:paddingEnd="@dimen/keyline_4"
+                    android:text="@string/vpnAppsTitle"
+                    app:typography="h3" />
+
+                <com.duckduckgo.common.ui.view.text.DaxTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/keyline_4"
+                    android:paddingTop="@dimen/keyline_1"
+                    android:paddingEnd="@dimen/keyline_4"
+                    android:paddingBottom="@dimen/keyline_2"
+                    android:text="@string/vpnAppsDescription"
+                    app:textType="secondary"
+                    app:typography="body2" />
+
+                <com.duckduckgo.common.ui.view.text.DaxTextView
+                    android:id="@+id/noApps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/keyline_4"
+                    android:paddingEnd="@dimen/keyline_4"
+                    android:text="@string/vpnAppsNone"
+                    app:typography="body1" />
+
+                <LinearLayout
+                    android:id="@+id/apps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

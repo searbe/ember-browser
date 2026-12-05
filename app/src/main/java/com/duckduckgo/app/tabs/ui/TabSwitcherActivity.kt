@@ -93,6 +93,7 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.Command.ShowUndoBookmarkM
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.Command.ShowUndoDeleteTabsMessage
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.ViewState.Mode
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.ViewState.Mode.Selection
+import com.duckduckgo.browser.api.ui.BrowserScreens.SettingsScreenNoParams
 import com.duckduckgo.browser.api.ui.BrowserScreens.TabSwitcherScreenNoParams
 import com.duckduckgo.browser.api.ui.BrowserScreens.TabSwitcherScreenWithParams
 import com.duckduckgo.browsermode.api.BrowserMode
@@ -1102,6 +1103,16 @@ class TabSwitcherActivity :
         }
         popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.closeOtherTabsMenuItem)) { viewModel.onCloseOtherTabsRequested() }
         popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.closeAllTabsMenuItem)) { viewModel.onCloseAllTabsRequested() }
+        // The same app-wide destinations the browser's menu has, so they can be reached without opening a page first.
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.downloadsMenuItem)) {
+            globalActivityStarter.start(this, DownloadsScreenNoParams)
+        }
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.browserVpnMenuItem)) {
+            startActivity(VpnSettingsActivity.intent(this))
+        }
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.settingsMenuItem)) {
+            globalActivityStarter.start(this, SettingsScreenNoParams)
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

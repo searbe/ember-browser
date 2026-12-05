@@ -29,6 +29,7 @@ import com.duckduckgo.app.browser.databinding.ActivityVpnSettingsBinding
 import com.duckduckgo.codegen.annotations.InjectWith
 import com.duckduckgo.common.ui.DuckDuckGoActivity
 import com.duckduckgo.common.ui.view.dialog.RadioListAlertDialogBuilder
+import com.duckduckgo.common.ui.view.listitem.OneLineListItem
 import com.duckduckgo.common.ui.viewbinding.viewBinding
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.di.scopes.ActivityScope
@@ -54,6 +55,9 @@ class VpnSettingsActivity : DuckDuckGoActivity() {
 
     @Inject
     lateinit var dispatchers: DispatcherProvider
+
+    @Inject
+    lateinit var customTabApps: CustomTabApps
 
     private val binding: ActivityVpnSettingsBinding by viewBinding()
 
@@ -98,8 +102,31 @@ class VpnSettingsActivity : DuckDuckGoActivity() {
         binding.signedIn.isVisible = supported && username != null
         binding.signedInAs.text = getString(R.string.vpnSignedInAs, username.orEmpty())
         binding.region.setSecondaryText(account.regionName ?: getString(R.string.vpnRegionAutomatic))
+        renderApps()
         renderState(controller.state.value)
     }
+
+    /**
+     * One switch for each app that has opened a page in a custom tab. Pages opened from an app that is switched on
+     * go through the VPN.
+     */
+    private fun renderApps() {
+        val apps = customTabApps.seen()
+        binding.appsSection.isVisible = controller.isSupported() && account.username != null
+        binding.noApps.isVisible = apps.isEmpty()
+        binding.apps.removeAllViews()
+        apps.forEach { packageName ->
+            val row = OneLineListItem(this)
+            row.setPrimaryText(appName(packageName))
+            row.showSwitch()
+            row.quietlySetIsChecked(customTabApps.usesVpn(packageName)) { _, checked -> customTabApps.setUsesVpn(packageName, checked) }
+            binding.apps.addView(row)
+        }
+    }
+
+    // Android only tells an app the names of the other apps it is allowed to see, so some stay as package names.
+    private fun appName(packageName: String): String =
+        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString() }.getOrDefault(packageName)
 
     private fun renderState(state: VpnState) {
         binding.status.text = when (state) {

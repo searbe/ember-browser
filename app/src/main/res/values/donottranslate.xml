@@ -130,6 +130,9 @@
     <string name="vpnSandboxOff" instruction="Accessibility label of the shield button on a sandbox whose tabs do not use the VPN. The placeholder is the sandbox's name">Use the VPN for %1$s</string>
     <string name="vpnButtonOn" instruction="Accessibility label of the address bar shield while the tab is on the VPN. The placeholder is the region">This tab is on the VPN: %1$s</string>
     <string name="vpnButtonWaiting" instruction="Accessibility label of the address bar shield while the tab is waiting for the VPN">This tab is waiting for the VPN</string>
+    <string name="vpnAppsTitle" instruction="Heading of the list of apps that have opened pages in this browser">Pages opened from other apps</string>
+    <string name="vpnAppsDescription" instruction="Explains the list of apps">When another app opens a page inside this browser, the page uses the VPN if the app is switched on here.</string>
+    <string name="vpnAppsNone" instruction="Shown when no app has opened a page in this browser yet">No app has opened a page here yet. Apps appear in this list the first time they do.</string>
     <string name="vpnRegion" instruction="Row showing the VPN region in use. Tapping it opens the list of regions">Region</string>
     <string name="vpnRegionAutomatic" instruction="Shown as the region before one has been chosen">Chosen when you connect</string>
     <string name="vpnRegionTitle" instruction="Title of the dialog listing VPN regions">Choose a region</string>

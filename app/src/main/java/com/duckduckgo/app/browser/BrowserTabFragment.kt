@@ -218,6 +218,7 @@ import com.duckduckgo.app.browser.viewstate.LoadingViewState
 import com.duckduckgo.app.browser.viewstate.OmnibarViewState
 import com.duckduckgo.app.browser.viewstate.PrivacyShieldViewState
 import com.duckduckgo.app.browser.viewstate.SavedSiteChangedViewState
+import com.duckduckgo.app.browser.vpn.CustomTabApps
 import com.duckduckgo.app.browser.vpn.Route
 import com.duckduckgo.app.browser.vpn.VpnController
 import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
@@ -834,6 +835,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var customTabApps: CustomTabApps
 
     @Inject
     lateinit var vpnController: VpnController
@@ -2865,7 +2869,8 @@ class BrowserTabFragment :
 
     /**
      * The storage this tab's WebView must use. Every regular tab gets storage of its own unless it was opened
-     * as a pop-up or belongs to a shared sandbox. Custom tabs and Fire tabs are left alone.
+     * as a pop-up or belongs to a shared sandbox. That includes custom tabs, whose storage is deleted when they
+     * close. Fire tabs are left alone.
      */
     private var boundSandbox: String? = null
 
@@ -2883,9 +2888,13 @@ class BrowserTabFragment :
     private var asleepAt: String? = null
     private var asleep = false
 
-    /** A tab uses the VPN if the sandbox it is in does. Fire tabs, custom tabs and tabs of their own go direct. */
+    /**
+     * A tab uses the VPN if the sandbox it is in does, and a custom tab if the app that opened it was chosen to.
+     * Fire tabs and tabs of their own go direct.
+     */
     private fun tabRoute(): Route {
-        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return Route.DIRECT
+        if (browserMode != BrowserMode.REGULAR) return Route.DIRECT
+        if (tabDisplayedInCustomTabScreen) return if (customTabApps.usesVpn(customTabOpener())) Route.VPN else Route.DIRECT
         val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return Route.DIRECT
         return if (tabSandboxes.usesVpn(sandbox)) Route.VPN else Route.DIRECT
     }
@@ -2895,6 +2904,9 @@ class BrowserTabFragment :
      * asks for the tab's route. Requests the tab makes before the route is in force are held by the gate on
      * the WebView client and made again from [onRouteChanged].
      */
+    // The app is named by the custom tab session where there is one, and by the referrer otherwise.
+    private fun customTabOpener(): String? = customTabClientPackage ?: customTabReferrerPackage
+
     private fun useTabRoute() {
         val route = tabRoute()
         vpnController.use(route)
@@ -2921,7 +2933,8 @@ class BrowserTabFragment :
             if (page != null) webView?.loadUrl(page) else webView?.reload()
         }
         // A tab left running on the other route could open connections the gate never sees, such as web sockets.
-        if (wanted != route && !fragmentIsVisible() && webView != null) sleep()
+        val onScreen = fragmentIsVisible() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (wanted != route && !onScreen && webView != null) sleep()
     }
 
     private fun sleep() {
@@ -2948,7 +2961,7 @@ class BrowserTabFragment :
     }
 
     private fun tabSandbox(): String? {
-        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return null
+        if (browserMode != BrowserMode.REGULAR) return null
         if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
         return tabSandboxes.assign(tabId)
     }
@@ -4783,6 +4796,7 @@ class BrowserTabFragment :
             omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
             boundSandbox = sandbox
             googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
+            if (tabDisplayedInCustomTabScreen) customTabOpener()?.let { customTabApps.noteOpenedBy(it) }
             boundRoute = tabRoute()
             if (fragmentIsVisible()) {
                 vpnController.use(boundRoute)
@@ -5945,6 +5959,8 @@ class BrowserTabFragment :
         privacyProSkippedOnboardingBottomSheet?.dismiss()
         browserAutofill.removeJsInterface()
         destroyWebView()
+        // A custom tab is not in the tab list, so nothing else says when it has closed. Its storage goes with it.
+        if (tabDisplayedInCustomTabScreen) tabSandboxes.leave(tabId)
         if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
         webViewClient.destroy()
         super.onDestroy()

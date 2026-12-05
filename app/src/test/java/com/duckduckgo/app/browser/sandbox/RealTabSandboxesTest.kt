@@ -445,6 +445,41 @@ class RealTabSandboxesTest {
     }
 
     @Test
+    fun whenACustomTabClosesThenItsStorageIsDeleted() {
+        val storage = testee.assign("CustomTab-1")!!
+        profiles.existing += storage
+
+        testee.leave("CustomTab-1")
+        testee.cleanUp()
+
+        assertEquals(listOf(storage), profiles.removed)
+    }
+
+    @Test
+    fun whenClosedTabsAreForgottenThenAnOpenCustomTabKeepsItsStorage() {
+        val storage = testee.assign("CustomTab-1")
+
+        testee.forgetClosedTabs(emptySet())
+        testee.forgetClosedTabs(emptySet())
+
+        assertEquals(storage, testee.sandboxOf("CustomTab-1"))
+    }
+
+    @Test
+    fun whenTheAppStartsThenCustomTabsLeftFromBeforeAreForgotten() {
+        val storage = testee.assign("CustomTab-1")!!
+        testee.assign("tab")
+        profiles.existing += storage
+
+        val restarted = RealTabSandboxes(provider, profiles, googleSessions)
+        restarted.cleanUp()
+
+        assertNull(restarted.sandboxOf("CustomTab-1"))
+        assertEquals(listOf(storage), profiles.removed)
+        assertTrue(restarted.sandboxOf("tab") != null)
+    }
+
+    @Test
     fun whenProfilesAreNotSupportedThenBindFailsAndCleanUpDoesNothing() {
         profiles.supported = false
         profiles.existing += "sandbox-orphan"

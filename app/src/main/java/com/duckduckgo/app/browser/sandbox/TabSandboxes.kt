@@ -26,6 +26,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.duckduckgo.app.browser.customtabs.CustomTabViewModel.Companion.CUSTOM_TAB_NAME_PREFIX
 import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
@@ -147,6 +148,7 @@ interface TabSandboxes {
 
     /**
      * Forgets tabs that are not among [openTabIds], so that no way of closing a tab can leave its storage behind.
+     * Custom tabs are not in the tab list and are left to [leave].
      * A tab is recorded here just before it is created, so one is only forgotten once it has been missing on two
      * calls in a row. Shared sandboxes are left alone.
      */
@@ -202,6 +204,11 @@ class RealTabSandboxes @Inject constructor(
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> _changes.update { it + 1 } }
 
     init {
+        // A custom tab lives no longer than the process that showed it, and is not in the tab list that closed
+        // tabs are checked against. One still recorded when the app starts was cut short, so it is forgotten here.
+        val cutShort = tabs.all.keys.filter { it.startsWith(CUSTOM_TAB_NAME_PREFIX) }
+        if (cutShort.isNotEmpty()) tabs.edit { cutShort.forEach { remove(it) } }
+
         // Held in a field because SharedPreferences only keeps weak references to its listeners.
         listOf(tabs, shared, sites, collapsed, vpn).forEach { it.registerOnSharedPreferenceChangeListener(listener) }
     }
@@ -353,7 +360,7 @@ class RealTabSandboxes @Inject constructor(
 
     @Synchronized
     override fun forgetClosedTabs(openTabIds: Set<String>) {
-        val missing = tabs.all.keys - openTabIds
+        val missing = tabs.all.keys.filterNot { it.startsWith(CUSTOM_TAB_NAME_PREFIX) }.toSet() - openTabIds
         val closed = missing intersect missingLastTime
         missingLastTime = missing - closed
         if (closed.isNotEmpty()) tabs.edit { closed.forEach { remove(it) } }
