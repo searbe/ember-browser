@@ -28,5 +28,6 @@
     <string name="chatMenuPopupImage">Image</string>
     <string name="browserMenuFullScreen" instruction="Menu item that hides the address bar and system bars so the web page fills the screen">Go Full Screen</string>
     <string name="browserMenuUserAgent" instruction="Menu item that lets the user choose which web browser the current website is told it is being viewed in">Set User Agent</string>
+    <string name="browserMenuVpn" instruction="Menu item that opens the settings of the VPN that only this browser uses">Browser VPN</string>
     <string name="browserMenuSandbox" instruction="Menu item that gives the current tab its own cookies and storage, kept apart from other tabs and deleted when the tab closes">Sandbox This Tab</string>
 </resources>

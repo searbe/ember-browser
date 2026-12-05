@@ -10,6 +10,7 @@ package tunnel
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/crypto/curve25519"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
@@ -83,6 +85,21 @@ func IsRunning() bool {
 	mu.Lock()
 	defer mu.Unlock()
 	return current != nil
+}
+
+// GenerateKeyPair makes a new WireGuard key pair and returns it as "private\npublic", both in base64.
+// Providers that set a tunnel up through an API are given the public half; the private half goes in the
+// configuration and never leaves the device.
+func GenerateKeyPair() (string, error) {
+	private := make([]byte, 32)
+	if _, err := rand.Read(private); err != nil {
+		return "", err
+	}
+	public, err := curve25519.X25519(private, curve25519.Basepoint)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(private) + "\n" + base64.StdEncoding.EncodeToString(public), nil
 }
 
 func stopLocked() {

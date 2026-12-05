@@ -143,3 +143,20 @@ func fetchThroughProxy(t *testing.T, proxy, host string, port int) string {
 	body, _ := io.ReadAll(response.Body)
 	return string(body)
 }
+
+func TestAGeneratedKeyPairIsAccepted(t *testing.T) {
+	pair, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, public, found := strings.Cut(pair, "\n")
+	if !found {
+		t.Fatalf("expected two keys, got %q", pair)
+	}
+	rawPrivate, _ := base64.StdEncoding.DecodeString(private)
+	rawPublic, _ := base64.StdEncoding.DecodeString(public)
+	derived, err := curve25519.X25519(rawPrivate, curve25519.Basepoint)
+	if err != nil || len(rawPublic) != 32 || string(derived) != string(rawPublic) {
+		t.Fatal("the public key does not belong to the private key")
+	}
+}

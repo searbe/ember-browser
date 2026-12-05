@@ -464,6 +464,11 @@
             android:parentActivityName="com.duckduckgo.app.settings.SettingsActivity"
             tools:ignore="LockedOrientationActivity" />
         <activity
+            android:name="com.duckduckgo.app.browser.vpn.VpnSettingsActivity"
+            android:exported="false"
+            android:label="@string/vpnTitle"
+            android:parentActivityName="com.duckduckgo.app.browser.BrowserActivity" />
+        <activity
             android:name="com.duckduckgo.app.settings.FireAnimationActivity"
             android:exported="false"
             android:parentActivityName="com.duckduckgo.app.settings.SettingsActivity"

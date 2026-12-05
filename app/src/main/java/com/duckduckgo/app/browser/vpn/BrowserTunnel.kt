@@ -17,72 +17,91 @@
 package com.duckduckgo.app.browser.vpn
 
 import android.annotation.SuppressLint
-import android.content.Context
-import androidx.lifecycle.LifecycleOwner
+import androidx.annotation.MainThread
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
-import com.duckduckgo.app.lifecycle.MainProcessLifecycleObserver
 import com.duckduckgo.di.scopes.AppScope
 import dev.zacsweers.metro.ContributesBinding
-import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.SingleIn
-import dev.zacsweers.metro.binding
 import logcat.LogPriority.WARN
 import logcat.logcat
 import tunnel.Tunnel
-import java.io.File
+import java.net.InetSocketAddress
 import javax.inject.Inject
 
 /**
- * Routes the browser's pages through a WireGuard tunnel the app carries itself, leaving the system's VPN slot
- * to whatever holds it. The tunnel is reached through a proxy on the loopback address, and every WebView in
- * the app is pointed at that proxy while the tunnel is up.
+ * Routes the browser through a WireGuard tunnel the app carries itself, leaving the system's VPN slot to
+ * whatever holds it. The tunnel is reached through a proxy on the loopback address. Every WebView is pointed
+ * at that proxy, and [proxy] tells the rest of the app where to send its own requests.
  *
- * If the tunnel stops working the proxy stays set, so pages fail to load: they do not fall back to the
- * ordinary route.
+ * While the browser is meant to be on the tunnel it never has an ordinary route: before the tunnel is up, and
+ * if it cannot be brought up, the proxy is one that refuses every connection, so pages fail to load.
  */
 interface BrowserTunnel {
-    val isUp: Boolean
+    fun isSupported(): Boolean
+
+    /** Where requests have to be sent while the browser is on the tunnel, or null while it is not. */
+    val proxy: InetSocketAddress?
+
+    /** Cuts the browser off from the network until [bringUp] succeeds or [takeDown] is called. */
+    @MainThread
+    fun block()
 
     /** @param config a WireGuard configuration in the usual wg-quick form */
+    @MainThread
     fun bringUp(config: String): Result<Unit>
 
+    /** Puts the browser back on the ordinary route. */
+    @MainThread
     fun takeDown()
+
+    /** @return a new key pair as private to public, both in base64 */
+    fun newKeyPair(): Pair<String, String>
 }
 
 @SingleIn(AppScope::class)
-@ContributesBinding(AppScope::class, binding = binding<BrowserTunnel>())
-@ContributesIntoSet(scope = AppScope::class, binding = binding<MainProcessLifecycleObserver>())
+@ContributesBinding(AppScope::class)
 @SuppressLint("RequiresFeature")
-class WireGuardBrowserTunnel @Inject constructor(
-    private val context: Context,
-) : BrowserTunnel, MainProcessLifecycleObserver {
+class WireGuardBrowserTunnel @Inject constructor() : BrowserTunnel {
 
-    override val isUp: Boolean get() = Tunnel.isRunning()
+    @Volatile
+    override var proxy: InetSocketAddress? = null
+        private set
+
+    override fun isSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+
+    override fun block() {
+        Tunnel.stop()
+        route(REFUSING_PROXY)
+    }
 
     override fun bringUp(config: String): Result<Unit> = runCatching {
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) { "This WebView cannot be given a proxy" }
-        val proxy = Tunnel.start(config, "127.0.0.1:0")
-        val proxyConfig = ProxyConfig.Builder().addProxyRule("socks://$proxy").build()
-        ProxyController.getInstance().setProxyOverride(proxyConfig, { it.run() }, {})
-    }.onFailure { logcat(WARN) { "Could not bring the browser tunnel up: ${it.message}" } }
+        check(isSupported()) { "This WebView cannot be given a proxy" }
+        val address = Tunnel.start(config, "127.0.0.1:0")
+        route(InetSocketAddress("127.0.0.1", address.substringAfterLast(':').toInt()))
+    }.onFailure {
+        logcat(WARN) { "Could not bring the browser tunnel up: ${it.message}" }
+        block()
+    }
 
     override fun takeDown() {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
-        }
+        proxy = null
+        if (isSupported()) ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
         Tunnel.stop()
     }
 
-    // There is no screen for this yet. A tunnel is brought up for the whole app if a configuration has been
-    // placed in the app's files, which is how the route is tried out before sandboxes can choose one.
-    override fun onCreate(owner: LifecycleOwner) {
-        val trial = File(context.filesDir, TRIAL_CONFIG)
-        if (trial.exists()) bringUp(trial.readText())
+    override fun newKeyPair(): Pair<String, String> = Tunnel.generateKeyPair().let { it.substringBefore('\n') to it.substringAfter('\n') }
+
+    private fun route(address: InetSocketAddress) {
+        proxy = address
+        if (!isSupported()) return
+        val proxyConfig = ProxyConfig.Builder().addProxyRule("socks://${address.hostString}:${address.port}").build()
+        ProxyController.getInstance().setProxyOverride(proxyConfig, { it.run() }, {})
     }
 
     private companion object {
-        const val TRIAL_CONFIG = "vpn-trial.conf"
+        // Nothing listens on this port, so a connection sent here fails at once.
+        val REFUSING_PROXY = InetSocketAddress("127.0.0.1", 1)
     }
 }

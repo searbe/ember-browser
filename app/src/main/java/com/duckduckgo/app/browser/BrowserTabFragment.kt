@@ -218,6 +218,7 @@ import com.duckduckgo.app.browser.viewstate.LoadingViewState
 import com.duckduckgo.app.browser.viewstate.OmnibarViewState
 import com.duckduckgo.app.browser.viewstate.PrivacyShieldViewState
 import com.duckduckgo.app.browser.viewstate.SavedSiteChangedViewState
+import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
 import com.duckduckgo.app.browser.webauthn.WebViewPasskeyInitializer
 import com.duckduckgo.app.browser.webshare.WebShareChooser
 import com.duckduckgo.app.browser.webshare.WebViewCompatWebShareChooser
@@ -1937,6 +1938,9 @@ class BrowserTabFragment :
             }
             onMenuItemClicked(userAgentMenuItem) {
                 showUserAgentDialog()
+            }
+            onMenuItemClicked(browserVpnMenuItem) {
+                startActivity(VpnSettingsActivity.intent(requireContext()))
             }
             onMenuItemClicked(sandboxMenuItem) {
                 if (tabSandboxes.sharedSandboxOf(tabId) == null) addTabToNewSandbox() else removeTabFromSandbox()
