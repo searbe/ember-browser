@@ -16,6 +16,7 @@
 
 package com.duckduckgo.app.browser.vpn
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.duckduckgo.common.test.CoroutineTestRule
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -25,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
@@ -39,6 +41,7 @@ import java.net.Proxy
 import java.net.ProxySelector
 import java.net.URI
 
+@RunWith(AndroidJUnit4::class)
 class PiaVpnControllerTest {
 
     @get:Rule
@@ -59,49 +62,96 @@ class PiaVpnControllerTest {
     }
 
     @Test
-    fun whenTurnedOnWithAWorkingLoginThenTheBrowserIsPutOnTheTunnel() = runTest {
+    fun whenNoTabHasAskedForTheVpnThenTheBrowserIsOnTheDirectRoute() = runTest {
+        assertEquals(Route.DIRECT, testee.liveRoute.value)
+        assertEquals(VpnState.Off, testee.state.value)
+        assertNull(tunnel.proxy)
+    }
+
+    @Test
+    fun whenAVpnTabIsShownWithAWorkingLoginThenTheBrowserGoesThroughTheTunnel() = runTest {
         account.saveLogin("p1234567", "secret")
         account.regionId = "nl"
         whenever(api.signIn("p1234567", "secret")).doReturn("token")
         whenever(api.tunnelConfig(eq(server), eq("token"), any(), any())).doReturn("config")
 
-        testee.turnOn()
+        testee.use(Route.VPN)
 
         assertEquals(VpnState.On("Netherlands"), testee.state.value)
+        assertEquals(Route.VPN, testee.liveRoute.value)
         assertEquals("config", tunnel.config)
-        assertTrue(account.enabled)
+        assertEquals(FakeTunnel.TUNNEL, tunnel.proxy)
         assertEquals("token", account.token)
     }
 
     @Test
-    fun whenTurnedOnWithoutALoginThenTheBrowserStaysCutOff() = runTest {
-        testee.turnOn()
+    fun whenAVpnTabIsShownWithoutALoginThenTheBrowserHasNoRoute() = runTest {
+        testee.use(Route.VPN)
 
         assertEquals(VpnState.Failed(VpnFailure.NO_LOGIN), testee.state.value)
-        assertTrue(tunnel.blocked)
-        assertNull(tunnel.config)
+        assertNull(testee.liveRoute.value)
+        assertEquals(FakeTunnel.NOWHERE, tunnel.proxy)
     }
 
     @Test
-    fun whenTheProviderRejectsTheLoginThenTheBrowserStaysCutOff() = runTest {
+    fun whenTheProviderRejectsTheLoginThenTheBrowserHasNoRoute() = runTest {
         account.saveLogin("p1234567", "wrong")
         whenever(api.signIn(any(), any())).doThrow(PiaLoginRejected())
 
-        testee.turnOn()
+        testee.use(Route.VPN)
 
         assertEquals(VpnState.Failed(VpnFailure.LOGIN_REJECTED), testee.state.value)
-        assertTrue(tunnel.blocked)
+        assertNull(testee.liveRoute.value)
+        assertEquals(FakeTunnel.NOWHERE, tunnel.proxy)
     }
 
     @Test
-    fun whenTheProviderCannotBeReachedThenTheBrowserStaysCutOff() = runTest {
+    fun whenTheProviderCannotBeReachedThenTheBrowserHasNoRoute() = runTest {
         account.saveLogin("p1234567", "secret")
         whenever(api.regions()).doThrow(RuntimeException(IOException("offline")))
 
-        testee.turnOn()
+        testee.use(Route.VPN)
 
         assertEquals(VpnState.Failed(VpnFailure.UNREACHABLE), testee.state.value)
-        assertTrue(tunnel.blocked)
+        assertNull(testee.liveRoute.value)
+    }
+
+    @Test
+    fun whenADirectTabIsShownAfterAVpnTabThenTheRouteIsDirectAndTheTunnelStaysUp() = runTest {
+        connectSuccessfully()
+        testee.use(Route.VPN)
+
+        testee.use(Route.DIRECT)
+
+        assertEquals(Route.DIRECT, testee.liveRoute.value)
+        assertNull(tunnel.proxy)
+        assertTrue(tunnel.isRunning)
+        assertEquals(VpnState.On("UK London"), testee.state.value)
+    }
+
+    @Test
+    fun whenAVpnTabIsShownAgainThenTheRunningTunnelIsReused() = runTest {
+        connectSuccessfully()
+        testee.use(Route.VPN)
+        testee.use(Route.DIRECT)
+
+        testee.use(Route.VPN)
+
+        assertEquals(Route.VPN, testee.liveRoute.value)
+        assertEquals(1, tunnel.starts)
+    }
+
+    @Test
+    fun whenTheRouteIsBeingChangedThenThereIsNoLiveRouteUntilItIsApplied() = runTest {
+        connectSuccessfully()
+        testee.use(Route.VPN)
+        tunnel.applyAtOnce = false
+
+        testee.use(Route.DIRECT)
+        assertNull(testee.liveRoute.value)
+
+        tunnel.applyPending()
+        assertEquals(Route.DIRECT, testee.liveRoute.value)
     }
 
     @Test
@@ -110,7 +160,7 @@ class PiaVpnControllerTest {
         account.token = "saved"
         whenever(api.tunnelConfig(eq(server), eq("saved"), any(), any())).doReturn("config")
 
-        testee.turnOn()
+        testee.use(Route.VPN)
 
         assertEquals("config", tunnel.config)
         verify(api, never()).signIn(any(), any())
@@ -124,95 +174,95 @@ class PiaVpnControllerTest {
         whenever(api.signIn("p1234567", "secret")).doReturn("fresh")
         whenever(api.tunnelConfig(eq(server), eq("fresh"), any(), any())).doReturn("config")
 
-        testee.turnOn()
+        testee.use(Route.VPN)
 
         assertEquals("config", tunnel.config)
         assertEquals("fresh", account.token)
     }
 
     @Test
-    fun whenNoRegionWasChosenThenOneIsPickedAndRemembered() = runTest {
-        account.saveLogin("p1234567", "secret")
-        whenever(api.signIn(any(), any())).doReturn("token")
-        whenever(api.tunnelConfig(any(), any(), any(), any())).doReturn("config")
+    fun whenTheLoginIsForgottenWhileAVpnTabIsShownThenTheBrowserHasNoRoute() = runTest {
+        connectSuccessfully()
+        testee.use(Route.VPN)
 
-        testee.turnOn()
-
-        assertTrue(account.regionId in setOf("uk", "nl"))
-        assertEquals(account.regionName, (testee.state.value as VpnState.On).regionName)
-    }
-
-    @Test
-    fun whenTurnedOffThenTheBrowserIsBackOnTheOrdinaryRouteAndStaysOff() = runTest {
-        account.saveLogin("p1234567", "secret")
-        whenever(api.signIn(any(), any())).doReturn("token")
-        whenever(api.tunnelConfig(any(), any(), any(), any())).doReturn("config")
-        testee.turnOn()
-
-        testee.turnOff()
+        testee.disconnect()
 
         assertEquals(VpnState.Off, testee.state.value)
-        assertNull(tunnel.proxy)
-        assertFalse(account.enabled)
+        assertNull(testee.liveRoute.value)
+        assertFalse(tunnel.isRunning)
+        assertEquals(FakeTunnel.NOWHERE, tunnel.proxy)
     }
 
     @Test
-    fun whenTheVpnIsOnThenTheAppsOwnRequestsAreSentToTheTunnel() = runTest {
-        account.saveLogin("p1234567", "secret")
-        whenever(api.signIn(any(), any())).doReturn("token")
-        whenever(api.tunnelConfig(any(), any(), any(), any())).doReturn("config")
+    fun whenTheVpnRouteIsLiveThenTheAppsOwnRequestsAreSentToTheTunnel() = runTest {
+        connectSuccessfully()
         val uri = URI("https://example.com/")
 
-        testee.turnOn()
+        testee.use(Route.VPN)
         assertEquals(listOf(Proxy(Proxy.Type.SOCKS, FakeTunnel.TUNNEL)), ProxySelector.getDefault().select(uri))
 
-        testee.turnOff()
+        testee.use(Route.DIRECT)
         assertEquals(ordinarySelector.select(uri), ProxySelector.getDefault().select(uri))
     }
 
-    @Test
-    fun whenTheAppStartsWithTheVpnOnThenTheBrowserIsCutOffAtOnceAndReconnects() = runTest {
+    private fun connectSuccessfully() {
         account.saveLogin("p1234567", "secret")
-        account.enabled = true
+        account.regionId = "uk"
         whenever(api.signIn(any(), any())).doReturn("token")
         whenever(api.tunnelConfig(any(), any(), any(), any())).doReturn("config")
-
-        testee.onCreate(mock())
-
-        assertTrue(tunnel.wasBlockedFirst)
-        assertEquals(VpnState.On("UK London"), testee.state.value)
     }
 
     private class FakeTunnel : BrowserTunnel {
-        var blocked = false
-        var wasBlockedFirst = false
         var config: String? = null
+        var starts = 0
+        var applyAtOnce = true
+        private var pending: (() -> Unit)? = null
+        override var isRunning = false
         override var proxy: InetSocketAddress? = null
 
         override fun isSupported() = true
 
-        override fun block() {
-            if (config == null) wasBlockedFirst = true
-            blocked = true
-            proxy = InetSocketAddress("127.0.0.1", 1)
-        }
-
-        override fun bringUp(config: String): Result<Unit> {
+        override fun start(config: String): Result<Unit> {
             this.config = config
-            blocked = false
-            proxy = TUNNEL
+            starts++
+            isRunning = true
             return Result.success(Unit)
         }
 
-        override fun takeDown() {
-            blocked = false
+        override fun stop() {
+            isRunning = false
+        }
+
+        override fun routeThroughTunnel(onApplied: () -> Unit) {
+            if (!isRunning) return routeNowhere()
+            proxy = TUNNEL
+            applied(onApplied)
+        }
+
+        override fun routeNowhere(onApplied: () -> Unit) {
+            proxy = NOWHERE
+            applied(onApplied)
+        }
+
+        override fun routeDirect(onApplied: () -> Unit) {
             proxy = null
+            applied(onApplied)
+        }
+
+        fun applyPending() {
+            pending?.invoke()
+            pending = null
+        }
+
+        private fun applied(onApplied: () -> Unit) {
+            if (applyAtOnce) onApplied() else pending = onApplied
         }
 
         override fun newKeyPair() = "private" to "public"
 
         companion object {
             val TUNNEL = InetSocketAddress("127.0.0.1", 40000)
+            val NOWHERE = InetSocketAddress("127.0.0.1", 1)
         }
     }
 
@@ -223,7 +273,6 @@ class PiaVpnControllerTest {
         override var token: String? = null
         override var regionId: String? = null
         override var regionName: String? = null
-        override var enabled = false
 
         override fun login() = saved
 
@@ -234,7 +283,6 @@ class PiaVpnControllerTest {
         override fun forgetLogin() {
             saved = null
             token = null
-            enabled = false
         }
     }
 }

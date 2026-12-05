@@ -31,30 +31,37 @@ import java.net.InetSocketAddress
 import javax.inject.Inject
 
 /**
- * Routes the browser through a WireGuard tunnel the app carries itself, leaving the system's VPN slot to
- * whatever holds it. The tunnel is reached through a proxy on the loopback address. Every WebView is pointed
- * at that proxy, and [proxy] tells the rest of the app where to send its own requests.
+ * A WireGuard tunnel the app carries itself, leaving the system's VPN slot to whatever holds it, and the
+ * switch that decides whether the browser's traffic goes into it.
  *
- * While the browser is meant to be on the tunnel it never has an ordinary route: before the tunnel is up, and
- * if it cannot be brought up, the proxy is one that refuses every connection, so pages fail to load.
+ * The tunnel is reached through a proxy on the loopback address. A WebView takes one proxy setting for the
+ * whole app, so the browser as a whole is on one route at a time: through the tunnel, direct, or nowhere.
+ * A change of route only affects connections made after it has been applied, which is what the callbacks
+ * report.
  */
 interface BrowserTunnel {
     fun isSupported(): Boolean
 
-    /** Where requests have to be sent while the browser is on the tunnel, or null while it is not. */
+    val isRunning: Boolean
+
+    /** Where the app's own requests have to be sent on the current route, or null on the direct route. */
     val proxy: InetSocketAddress?
 
-    /** Cuts the browser off from the network until [bringUp] succeeds or [takeDown] is called. */
-    @MainThread
-    fun block()
-
     /** @param config a WireGuard configuration in the usual wg-quick form */
-    @MainThread
-    fun bringUp(config: String): Result<Unit>
+    fun start(config: String): Result<Unit>
 
-    /** Puts the browser back on the ordinary route. */
+    fun stop()
+
+    /** Sends the browser through the tunnel, or nowhere if the tunnel is not running. */
     @MainThread
-    fun takeDown()
+    fun routeThroughTunnel(onApplied: () -> Unit)
+
+    /** Cuts the browser off from the network. */
+    @MainThread
+    fun routeNowhere(onApplied: () -> Unit = {})
+
+    @MainThread
+    fun routeDirect(onApplied: () -> Unit)
 
     /** @return a new key pair as private to public, both in base64 */
     fun newKeyPair(): Pair<String, String>
@@ -66,38 +73,49 @@ interface BrowserTunnel {
 class WireGuardBrowserTunnel @Inject constructor() : BrowserTunnel {
 
     @Volatile
+    private var tunnelAddress: InetSocketAddress? = null
+
+    @Volatile
     override var proxy: InetSocketAddress? = null
         private set
 
     override fun isSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
 
-    override fun block() {
-        Tunnel.stop()
-        route(REFUSING_PROXY)
-    }
+    override val isRunning: Boolean get() = tunnelAddress != null && Tunnel.isRunning()
 
-    override fun bringUp(config: String): Result<Unit> = runCatching {
+    override fun start(config: String): Result<Unit> = runCatching {
         check(isSupported()) { "This WebView cannot be given a proxy" }
         val address = Tunnel.start(config, "127.0.0.1:0")
-        route(InetSocketAddress("127.0.0.1", address.substringAfterLast(':').toInt()))
+        tunnelAddress = InetSocketAddress("127.0.0.1", address.substringAfterLast(':').toInt())
     }.onFailure {
+        tunnelAddress = null
         logcat(WARN) { "Could not bring the browser tunnel up: ${it.message}" }
-        block()
     }
 
-    override fun takeDown() {
-        proxy = null
-        if (isSupported()) ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
+    override fun stop() {
+        tunnelAddress = null
         Tunnel.stop()
+    }
+
+    override fun routeThroughTunnel(onApplied: () -> Unit) {
+        val address = tunnelAddress.takeIf { isRunning }
+        if (address == null) routeNowhere() else route(address, onApplied)
+    }
+
+    override fun routeNowhere(onApplied: () -> Unit) = route(REFUSING_PROXY, onApplied)
+
+    override fun routeDirect(onApplied: () -> Unit) {
+        proxy = null
+        if (isSupported()) ProxyController.getInstance().clearProxyOverride({ it.run() }, onApplied) else onApplied()
     }
 
     override fun newKeyPair(): Pair<String, String> = Tunnel.generateKeyPair().let { it.substringBefore('\n') to it.substringAfter('\n') }
 
-    private fun route(address: InetSocketAddress) {
+    private fun route(address: InetSocketAddress, onApplied: () -> Unit) {
         proxy = address
         if (!isSupported()) return
         val proxyConfig = ProxyConfig.Builder().addProxyRule("socks://${address.hostString}:${address.port}").build()
-        ProxyController.getInstance().setProxyOverride(proxyConfig, { it.run() }, {})
+        ProxyController.getInstance().setProxyOverride(proxyConfig, { it.run() }, onApplied)
     }
 
     private companion object {

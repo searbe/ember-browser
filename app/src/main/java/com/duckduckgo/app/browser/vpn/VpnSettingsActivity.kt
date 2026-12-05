@@ -68,7 +68,7 @@ class VpnSettingsActivity : DuckDuckGoActivity() {
 
         binding.saveLogin.setOnClickListener { saveLogin() }
         binding.forgetLogin.setOnClickListener {
-            controller.turnOff()
+            controller.disconnect()
             account.forgetLogin()
             renderAccount()
         }
@@ -87,6 +87,7 @@ class VpnSettingsActivity : DuckDuckGoActivity() {
         account.saveLogin(username, password)
         binding.password.text = ""
         renderAccount()
+        controller.reconnect()
     }
 
     private fun renderAccount() {
@@ -101,7 +102,6 @@ class VpnSettingsActivity : DuckDuckGoActivity() {
     }
 
     private fun renderState(state: VpnState) {
-        binding.useVpn.quietlySetIsChecked(state !is VpnState.Off) { _, checked -> if (checked) controller.turnOn() else controller.turnOff() }
         binding.status.text = when (state) {
             VpnState.Off -> getString(R.string.vpnStatusOff)
             VpnState.Connecting -> getString(R.string.vpnStatusConnecting)

@@ -96,12 +96,14 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <com.duckduckgo.common.ui.view.listitem.OneLineListItem
-                    android:id="@+id/useVpn"
+                <com.duckduckgo.common.ui.view.text.DaxTextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:primaryText="@string/vpnUseVpn"
-                    app:showSwitch="true" />
+                    android:paddingStart="@dimen/keyline_4"
+                    android:paddingEnd="@dimen/keyline_4"
+                    android:paddingBottom="@dimen/keyline_2"
+                    android:text="@string/vpnHowToUse"
+                    app:typography="body1" />
 
                 <com.duckduckgo.common.ui.view.text.DaxTextView
                     android:id="@+id/status"

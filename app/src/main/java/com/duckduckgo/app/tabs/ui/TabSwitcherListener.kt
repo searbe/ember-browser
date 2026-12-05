@@ -40,6 +40,8 @@ interface TabSwitcherListener {
 
     fun onSandboxCollapseToggled(sandbox: SharedSandbox)
 
+    fun onSandboxVpnToggled(sandbox: SharedSandbox)
+
     /** The user put a finger on a sandbox's drag handle. [holder] is the sandbox's header. */
     fun onSandboxDragHandleTouched(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder)
 }

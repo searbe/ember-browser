@@ -16,6 +16,8 @@
 
 package com.duckduckgo.app.browser.vpn
 
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.LifecycleOwner
 import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.lifecycle.MainProcessLifecycleObserver
@@ -43,6 +45,9 @@ import java.net.URI
 import java.util.Locale
 import javax.inject.Inject
 
+/** How a tab reaches the network. */
+enum class Route { DIRECT, VPN }
+
 sealed interface VpnState {
     data object Off : VpnState
 
@@ -50,30 +55,43 @@ sealed interface VpnState {
 
     data class On(val regionName: String) : VpnState
 
-    /** The browser stays cut off from the network in this state, until the VPN is turned off or connects. */
     data class Failed(val reason: VpnFailure) : VpnState
 }
 
 enum class VpnFailure { NO_LOGIN, LOGIN_REJECTED, NO_REGIONS, UNREACHABLE, TUNNEL }
 
 /**
- * Puts the browser on the user's VPN and takes it off again. The VPN is the browser's alone: a WireGuard
- * tunnel inside the app, so the system's VPN slot stays with whatever holds it.
+ * Decides which route the browser is on. Tabs in a sandbox that uses the VPN go through a WireGuard tunnel
+ * inside the app; everything else goes direct. The tunnel is the browser's alone, so the system's VPN slot
+ * stays with whatever holds it.
  *
- * Turning it on is remembered. While it is on the browser never uses the ordinary route: it is cut off from
- * the network from the moment the app starts until the tunnel is up.
+ * The browser has one route at a time, because a WebView takes one proxy setting for the whole app. The route
+ * follows the tab on screen. Between asking for a route and it being in force there is no route at all:
+ * [liveRoute] is null, and tabs hold their requests until it names their route. A tab that wants the VPN
+ * never falls back to the direct route.
  */
 interface VpnController {
+    /** The state of the tunnel. */
     val state: StateFlow<VpnState>
+
+    /** The route the tab on screen asked for. */
+    val wantedRoute: StateFlow<Route>
+
+    /** The route new connections take right now, or null while there is none. */
+    val liveRoute: StateFlow<Route?>
 
     fun isSupported(): Boolean
 
-    fun turnOn()
+    fun hasLogin(): Boolean
 
-    fun turnOff()
+    /** Call when a tab is shown, with the route it needs. */
+    fun use(route: Route)
 
-    /** Connects again, for example after the region changed. Does nothing while the VPN is off. */
+    /** Sets the tunnel up again, for example after the region or login changed. Does nothing unless the VPN is wanted. */
     fun reconnect()
+
+    /** Takes the tunnel down, for example when the login is forgotten. Tabs that want the VPN stay cut off. */
+    fun disconnect()
 }
 
 @SingleIn(AppScope::class)
@@ -90,6 +108,12 @@ class PiaVpnController @Inject constructor(
     private val _state = MutableStateFlow<VpnState>(VpnState.Off)
     override val state: StateFlow<VpnState> = _state.asStateFlow()
 
+    private val _wantedRoute = MutableStateFlow(Route.DIRECT)
+    override val wantedRoute: StateFlow<Route> = _wantedRoute.asStateFlow()
+
+    private val _liveRoute = MutableStateFlow<Route?>(Route.DIRECT)
+    override val liveRoute: StateFlow<Route?> = _liveRoute.asStateFlow()
+
     private var connecting: Job? = null
     private var backgroundedAt = 0L
 
@@ -99,29 +123,42 @@ class PiaVpnController @Inject constructor(
 
     override fun isSupported(): Boolean = tunnel.isSupported() && account.canStore
 
-    override fun turnOn() {
-        account.enabled = true
-        connect()
-    }
+    override fun hasLogin(): Boolean = account.login() != null
 
-    override fun turnOff() {
-        account.enabled = false
+    override fun use(route: Route) {
+        if (_wantedRoute.value == route && _liveRoute.value == route) return
+        _wantedRoute.value = route
+        _liveRoute.value = null
         connecting?.cancel()
-        appScope.launch(dispatchers.main()) {
-            tunnel.takeDown()
-            _state.value = VpnState.Off
+        when (route) {
+            Route.DIRECT -> tunnel.routeDirect { onMain { if (_wantedRoute.value == Route.DIRECT) _liveRoute.value = Route.DIRECT } }
+            Route.VPN -> {
+                // Nothing may leave on the direct route while the tunnel is being checked or set up.
+                tunnel.routeNowhere()
+                if (_state.value is VpnState.On && tunnel.isRunning) enterTunnel() else connect()
+            }
         }
     }
 
     override fun reconnect() {
-        if (account.enabled) connect()
+        if (_wantedRoute.value != Route.VPN) {
+            tunnel.stop()
+            _state.value = VpnState.Off
+            return
+        }
+        _liveRoute.value = null
+        tunnel.routeNowhere()
+        connect()
     }
 
-    override fun onCreate(owner: LifecycleOwner) {
-        if (!account.enabled) return
-        // Done here and now, before any page can start loading on the ordinary route.
-        tunnel.block()
-        connect()
+    override fun disconnect() {
+        connecting?.cancel()
+        tunnel.stop()
+        _state.value = VpnState.Off
+        if (_wantedRoute.value == Route.VPN) {
+            _liveRoute.value = null
+            tunnel.routeNowhere()
+        }
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -129,22 +166,24 @@ class PiaVpnController @Inject constructor(
     }
 
     // The provider forgets a tunnel that has been idle, and Android may have frozen the app meanwhile. A tunnel
-    // costs one request to set up again, so after a while away it is simply replaced.
+    // costs one request to set up again, so after a while away it is replaced.
     override fun onStart(owner: LifecycleOwner) {
-        if (!account.enabled || backgroundedAt == 0L) return
-        val away = System.currentTimeMillis() - backgroundedAt
-        if (_state.value !is VpnState.On || away > STALE_AFTER_MS) connect()
+        if (backgroundedAt == 0L || _state.value !is VpnState.On) return
+        if (System.currentTimeMillis() - backgroundedAt > STALE_AFTER_MS) reconnect()
+    }
+
+    private fun enterTunnel() {
+        tunnel.routeThroughTunnel { onMain { if (_wantedRoute.value == Route.VPN && tunnel.isRunning) _liveRoute.value = Route.VPN } }
     }
 
     private fun connect() {
         connecting?.cancel()
         connecting = appScope.launch(dispatchers.main()) {
             _state.value = VpnState.Connecting
-            // Nothing may use the ordinary route while the tunnel is being set up.
-            tunnel.block()
+            tunnel.stop()
             _state.value = runCatching { withContext(dispatchers.io()) { tunnelConfig() } }.fold(
                 onSuccess = { (config, regionName) ->
-                    if (tunnel.bringUp(config).isSuccess) VpnState.On(regionName) else VpnState.Failed(VpnFailure.TUNNEL)
+                    if (tunnel.start(config).isSuccess) VpnState.On(regionName) else VpnState.Failed(VpnFailure.TUNNEL)
                 },
                 onFailure = { failure ->
                     logcat(WARN) { "Could not set the VPN up: ${failure.message}" }
@@ -158,6 +197,7 @@ class PiaVpnController @Inject constructor(
                     )
                 },
             )
+            if (_state.value is VpnState.On && _wantedRoute.value == Route.VPN) enterTunnel()
         }
     }
 
@@ -204,6 +244,13 @@ class PiaVpnController @Inject constructor(
             },
         )
     }
+
+    // The WebView reports a route change on a thread of its choosing.
+    private fun onMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+    }
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private class NoLogin : Exception("No VPN login is saved")
 

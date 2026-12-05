@@ -104,6 +104,7 @@ import logcat.LogPriority.INFO
 import logcat.LogPriority.VERBOSE
 import logcat.LogPriority.WARN
 import logcat.logcat
+import java.io.ByteArrayInputStream
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -275,6 +276,12 @@ class BrowserWebViewClient @Inject constructor(
 
     var paymentRequests: PaymentRequestController? = null
     var googleSession: GoogleSessionController? = null
+
+    /**
+     * Asked before every request the page makes. Returns false while the tab has no route to the network it is
+     * allowed to use, and the request is then answered here without being sent. May be called on any thread.
+     */
+    var routeGate: ((WebResourceRequest) -> Boolean)? = null
 
     /** Asked about every link the user follows. Returns true if the tab will load the address itself, in other storage. */
     var siteSandboxSwitch: ((Uri) -> Boolean)? = null
@@ -960,6 +967,17 @@ class BrowserWebViewClient @Inject constructor(
     override fun shouldInterceptRequest(
         webView: WebView,
         request: WebResourceRequest,
+    ): WebResourceResponse? {
+        if (routeGate?.invoke(request) == false) {
+            return WebResourceResponse("text/plain", "utf-8", HTTP_UNAVAILABLE, "No route", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        return interceptRequest(webView, request)
+    }
+
+    @WorkerThread
+    private fun interceptRequest(
+        webView: WebView,
+        request: WebResourceRequest,
     ): WebResourceResponse? =
         runBlocking {
             val documentUrl = withContext(dispatcherProvider.main()) {
@@ -1248,6 +1266,8 @@ class BrowserWebViewClient @Inject constructor(
 
     companion object {
         val parallelRequestCounter = AtomicInteger(0)
+
+        private const val HTTP_UNAVAILABLE = 503
 
         // Identifies each navigation that starts a page load wide event flow, so a measurement reported once that
         // navigation may already be over cannot be attributed to a later one. Static, because a tab's client is

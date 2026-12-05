@@ -347,6 +347,9 @@ class OmnibarLayout @JvmOverloads constructor(
     private var paymentRequestButtonAllowed = false
     private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
     private var tabSandboxed = false
+    private val vpnButton: ImageView by lazy { findViewById(R.id.vpnButton) }
+    private var vpnDescription: String? = null
+    private var vpnLive = false
     private val googleSessionButton: ImageView by lazy { findViewById(R.id.googleSessionButton) }
     private var googleSessionState = GoogleSessionState.HIDDEN
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
@@ -544,6 +547,9 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         sandboxButton.setOnClickListener {
             omnibarItemPressedListener?.onSandboxPressed()
+        }
+        vpnButton.setOnClickListener {
+            omnibarItemPressedListener?.onVpnPressed()
         }
         googleSessionButton.setOnClickListener {
             omnibarItemPressedListener?.onGoogleSessionPressed()
@@ -776,6 +782,12 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
     }
 
+    override fun setVpnIndicator(live: Boolean, description: String?) {
+        vpnLive = live
+        vpnDescription = description
+        renderPaymentRequestButton()
+    }
+
     override fun setTabSandboxed(sandboxed: Boolean) {
         tabSandboxed = sandboxed
         renderPaymentRequestButton()
@@ -788,6 +800,9 @@ class OmnibarLayout @JvmOverloads constructor(
 
     private fun renderPaymentRequestButton() {
         sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
+        vpnButton.isVisible = paymentRequestButtonAllowed && vpnDescription != null
+        vpnButton.alpha = if (vpnLive) 1f else VPN_WAITING_ALPHA
+        vpnButton.contentDescription = vpnDescription
         val googleConnected = googleSessionState == GoogleSessionState.CONNECTED
         googleSessionButton.isVisible = paymentRequestButtonAllowed && googleSessionState != GoogleSessionState.HIDDEN
         googleSessionButton.setImageResource(if (googleConnected) R.drawable.ic_account_solid_24 else R.drawable.ic_account_24)
@@ -1647,6 +1662,7 @@ class OmnibarLayout @JvmOverloads constructor(
     companion object {
         private const val EASTER_EGG_ANIMATION_DELAY_MS = 1000L
         private const val LOCKED_INPUT_ALPHA = 0.4f
+        private const val VPN_WAITING_ALPHA = 0.35f
     }
 }
 

@@ -57,6 +57,7 @@ sealed class TabSwitcherItem(val id: String) {
         val sandbox: SharedSandbox,
         val tabCount: Int,
         val collapsed: Boolean = false,
+        val usesVpn: Boolean = false,
     ) : TabSwitcherItem("sandbox:" + sandbox.profile)
 
     data class TrackersAnimationInfoPanel(val trackerCount: Int) : TabSwitcherItem(TRACKER_ANIMATION_PANEL_ID) {

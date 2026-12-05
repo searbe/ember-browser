@@ -872,7 +872,8 @@ class TabSwitcherViewModel @Inject constructor(
             val members = bySandbox[sandbox.profile].orEmpty()
             val collapsed = tabSandboxes.isCollapsed(sandbox)
             // While a sandbox is dragged every section folds up, so sandboxes only have each other to move past.
-            listOf(SandboxHeader(sandbox, members.size, collapsed)) + if (collapsed || isDraggingSandbox.value) emptyList() else members
+            val header = SandboxHeader(sandbox, members.size, collapsed, tabSandboxes.usesVpn(sandbox))
+            listOf(header) + if (collapsed || isDraggingSandbox.value) emptyList() else members
         }
     }
 

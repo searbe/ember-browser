@@ -14,7 +14,7 @@ What this fork changes:
 - **Google session:** connect Google when you choose to and it is signed in on whichever tab you look at. Disconnect to delete Google's cookies.
 - **User agent:** make a tab present itself as Chrome, Firefox or Safari.
 - **Full screen:** "Go Full Screen" in the browser menu.
-- **Browser VPN:** sends this browser alone through a Private Internet Access account, over a WireGuard tunnel inside the app, alongside any VPN the phone is using.
+- **Browser VPN:** put a sandbox's tabs on a Private Internet Access account, over a WireGuard tunnel inside the app. Other tabs go direct, and it works alongside any VPN the phone is using.
 - **No built-in password manager:** logins are left to the password manager selected in Android. Email Protection is kept.
 - **No reporting:** usage events, crash reports and install pings are not sent to DuckDuckGo. Privacy rules and other config are still downloaded from them.
 - **Payment apps:** Google Pay on websites, off until you turn it on for a site.

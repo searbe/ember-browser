@@ -433,6 +433,18 @@ class RealTabSandboxesTest {
     }
 
     @Test
+    fun whenASandboxIsPutOnTheVpnThenItStaysOnItUntilTakenOffOrDeleted() {
+        val sandbox = testee.share("a", "Work")!!
+        assertFalse(testee.usesVpn(sandbox))
+
+        testee.setUsesVpn(sandbox, true)
+        assertTrue(testee.usesVpn(sandbox))
+
+        testee.deleteSharedSandbox(sandbox)
+        assertFalse(testee.usesVpn(sandbox))
+    }
+
+    @Test
     fun whenProfilesAreNotSupportedThenBindFailsAndCleanUpDoesNothing() {
         profiles.supported = false
         profiles.existing += "sandbox-orphan"

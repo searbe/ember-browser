@@ -62,6 +62,15 @@
         tools:text="Amazon 1" />
 
     <ImageView
+        android:id="@+id/sandboxVpn"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_shield_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+
+    <ImageView
         android:id="@+id/sandboxRename"
         android:layout_width="48dp"
         android:layout_height="48dp"

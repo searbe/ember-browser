@@ -60,6 +60,9 @@ interface OmnibarView {
     fun setMenuHighlighted(highlighted: Boolean)
     fun setPaymentRequestState(state: PaymentRequestState)
     fun setTabSandboxed(sandboxed: Boolean)
+
+    /** @param description what the shield says to a screen reader, or null to hide it */
+    fun setVpnIndicator(live: Boolean, description: String?)
     fun setGoogleSessionState(state: GoogleSessionState)
     fun show()
     fun gone()

@@ -39,7 +39,7 @@ interface VpnAccountStore {
 
     fun saveLogin(username: String, password: String)
 
-    /** Removes the login, the token and the choice to use the VPN. */
+    /** Removes the login and the token. */
     fun forgetLogin()
 
     /** A sign-in token from the last day, or null. */
@@ -47,9 +47,6 @@ interface VpnAccountStore {
 
     var regionId: String?
     var regionName: String?
-
-    /** Whether the user wants the browser on the VPN. It survives restarts. */
-    var enabled: Boolean
 }
 
 @SingleIn(AppScope::class)
@@ -85,7 +82,6 @@ class EncryptedVpnAccountStore @Inject constructor(
             remove(KEY_PASSWORD)
             remove(KEY_TOKEN)
             remove(KEY_TOKEN_TIME)
-            remove(KEY_ENABLED)
         }
     }
 
@@ -119,12 +115,6 @@ class EncryptedVpnAccountStore @Inject constructor(
             preferences?.edit { putString(KEY_REGION_NAME, value) }
         }
 
-    override var enabled: Boolean
-        get() = preferences?.getBoolean(KEY_ENABLED, false) ?: false
-        set(value) {
-            preferences?.edit { putBoolean(KEY_ENABLED, value) }
-        }
-
     private companion object {
         const val FILENAME = "com.duckduckgo.app.browser.vpn.account"
         const val KEY_USERNAME = "USERNAME"
@@ -133,7 +123,6 @@ class EncryptedVpnAccountStore @Inject constructor(
         const val KEY_TOKEN_TIME = "TOKEN_TIME"
         const val KEY_REGION_ID = "REGION_ID"
         const val KEY_REGION_NAME = "REGION_NAME"
-        const val KEY_ENABLED = "ENABLED"
 
         // The provider's tokens last a day. A fresh one is fetched a little early.
         const val TOKEN_LIFETIME_MS = 20L * 60 * 60 * 1000

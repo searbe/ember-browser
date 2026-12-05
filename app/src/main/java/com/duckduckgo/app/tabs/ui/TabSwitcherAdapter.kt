@@ -76,6 +76,7 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Compa
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SELECTABLE_DUCK_AI_LIST
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SELECTABLE_RICH_DUCK_AI_GRID
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.TRACKER_ANIMATION_TILE_INFO_PANEL
+import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.VPN_OFF_ALPHA
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.TabViewHolder
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
@@ -84,6 +85,7 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Com
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_NO_REPLACE_ALPHA
 import com.duckduckgo.common.ui.isRebrandAreaEnabled
 import com.duckduckgo.common.ui.view.alignToFirstLine
+import com.duckduckgo.common.ui.view.getColorFromAttr
 import com.duckduckgo.common.ui.view.gone
 import com.duckduckgo.common.ui.view.hide
 import com.duckduckgo.common.ui.view.hideKeyboard
@@ -720,6 +722,13 @@ class TabSwitcherAdapter(
             sandboxCollapse.contentDescription =
                 context.getString(if (header.collapsed) R.string.sandboxHeaderExpand else R.string.sandboxHeaderCollapse, sandbox.name)
             sandboxCollapse.setOnClickListener { itemClickListener.onSandboxCollapseToggled(sandbox) }
+            // Solid and in the accent colour while the sandbox's tabs use the VPN, faint while they do not.
+            sandboxVpn.alpha = if (header.usesVpn) 1f else VPN_OFF_ALPHA
+            sandboxVpn.setColorFilter(
+                context.getColorFromAttr(if (header.usesVpn) CommonR.attr.daxColorAccentBlue else CommonR.attr.daxColorPrimaryIcon),
+            )
+            sandboxVpn.contentDescription = context.getString(if (header.usesVpn) R.string.vpnSandboxOn else R.string.vpnSandboxOff, sandbox.name)
+            sandboxVpn.setOnClickListener { itemClickListener.onSandboxVpnToggled(sandbox) }
             sandboxTabCount.text = header.tabCount.toString()
             sandboxTabCount.isVisible = header.collapsed
             sandboxIcon.contentDescription = context.getString(R.string.sandboxHeaderMove, sandbox.name)
@@ -824,6 +833,7 @@ class TabSwitcherAdapter(
             const val LIST_TAB = 1
             const val TRACKER_ANIMATION_TILE_INFO_PANEL = 2
             const val SANDBOX_HEADER = 9
+            const val VPN_OFF_ALPHA = 0.35f
             const val DUCK_AI_GRID = 3
             const val DUCK_AI_LIST = 4
             const val SELECTABLE_DUCK_AI_GRID = 5

@@ -117,25 +117,30 @@
     <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
     <string name="downloadsDownloadStartedActionName" instruction="Button on the message shown when a download starts. Opens the list of downloads">View in Downloads</string>
     <string name="vpnTitle" instruction="Title of the screen where the browser's own VPN is set up">Browser VPN</string>
-    <string name="vpnDescription" instruction="Explains what the browser VPN is">Sends this browser, and only this browser, through your Private Internet Access account. It works alongside any VPN the phone itself is using.</string>
+    <string name="vpnDescription" instruction="Explains what the browser VPN is">Sends tabs through your Private Internet Access account, from inside this browser only. It works alongside any VPN the phone itself is using.</string>
     <string name="vpnUnsupported" instruction="Shown where the device cannot run the browser VPN">This device can\'t run the browser VPN.</string>
     <string name="vpnUsernameHint" instruction="Hint of the field for the VPN provider username">PIA username</string>
     <string name="vpnPasswordHint" instruction="Hint of the field for the VPN provider password">PIA password</string>
     <string name="vpnSaveLogin" instruction="Button that stores the VPN login on the device">Save Login</string>
     <string name="vpnSignedInAs" instruction="Shows which VPN account is saved. The placeholder is the username">Signed in as %1$s</string>
     <string name="vpnForgetLogin" instruction="Button that removes the saved VPN login from the device">Forget Login</string>
-    <string name="vpnUseVpn" instruction="Switch that puts the browser on the VPN">Use VPN in This Browser</string>
+    <string name="vpnUseVpn" instruction="Accessibility description of the shield on a sandbox in the tab view when its tabs use the VPN">Uses the VPN</string>
+    <string name="vpnHowToUse" instruction="Explains how to put tabs on the VPN">To put tabs on the VPN, tap the shield on a sandbox in the tab view. Tabs outside that sandbox keep using your normal connection.</string>
+    <string name="vpnSandboxOn" instruction="Accessibility label of the shield button on a sandbox whose tabs use the VPN. The placeholder is the sandbox's name">%1$s uses the VPN. Tap to stop.</string>
+    <string name="vpnSandboxOff" instruction="Accessibility label of the shield button on a sandbox whose tabs do not use the VPN. The placeholder is the sandbox's name">Use the VPN for %1$s</string>
+    <string name="vpnButtonOn" instruction="Accessibility label of the address bar shield while the tab is on the VPN. The placeholder is the region">This tab is on the VPN: %1$s</string>
+    <string name="vpnButtonWaiting" instruction="Accessibility label of the address bar shield while the tab is waiting for the VPN">This tab is waiting for the VPN</string>
     <string name="vpnRegion" instruction="Row showing the VPN region in use. Tapping it opens the list of regions">Region</string>
     <string name="vpnRegionAutomatic" instruction="Shown as the region before one has been chosen">Chosen when you connect</string>
     <string name="vpnRegionTitle" instruction="Title of the dialog listing VPN regions">Choose a region</string>
     <string name="vpnRegionConfirm" instruction="Button that confirms the chosen VPN region">Use Region</string>
-    <string name="vpnStatusOff" instruction="VPN status">Off. The browser uses your normal connection.</string>
-    <string name="vpnStatusConnecting" instruction="VPN status while the tunnel is being set up">Connecting. Pages won\'t load until it\'s ready.</string>
+    <string name="vpnStatusOff" instruction="VPN status">Not connected. It connects when you open a tab that uses it.</string>
+    <string name="vpnStatusConnecting" instruction="VPN status while the tunnel is being set up">Connecting. Tabs that use the VPN won\'t load until it\'s ready.</string>
     <string name="vpnStatusOn" instruction="VPN status. The placeholder is the region's name">On: %1$s</string>
-    <string name="vpnFailedNoLogin" instruction="VPN error">No login saved. Pages won\'t load until you turn the VPN off or save a login.</string>
-    <string name="vpnFailedLoginRejected" instruction="VPN error">PIA didn\'t accept the login. Pages won\'t load until you turn the VPN off or save a working login.</string>
-    <string name="vpnFailedUnreachable" instruction="VPN error">Couldn\'t reach PIA. Pages won\'t load until the VPN connects or you turn it off.</string>
-    <string name="vpnFailedTunnel" instruction="VPN error">Couldn\'t start the tunnel. Pages won\'t load until the VPN connects or you turn it off.</string>
+    <string name="vpnFailedNoLogin" instruction="VPN error">No login saved. Tabs that use the VPN won\'t load.</string>
+    <string name="vpnFailedLoginRejected" instruction="VPN error">PIA didn\'t accept the login. Tabs that use the VPN won\'t load until you save a working login.</string>
+    <string name="vpnFailedUnreachable" instruction="VPN error">Couldn\'t reach PIA. Tabs that use the VPN won\'t load until it connects.</string>
+    <string name="vpnFailedTunnel" instruction="VPN error">Couldn\'t start the tunnel. Tabs that use the VPN won\'t load until it connects.</string>
     <string name="emberLogoDescription" instruction="Accessibility description of the app's logo">Ember logo</string>
     <string name="settingsEmberAnimation" instruction="Name of a Fire Button animation, a line of flame in the app's own colours. Ember is also the app's name">Ember</string>
     <string name="tabMoreContentDescription" instruction="Accessibility label of the button on a tab in the tab view that opens the tab's controls">Tab options</string>

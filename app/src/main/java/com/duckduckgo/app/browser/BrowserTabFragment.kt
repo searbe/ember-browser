@@ -218,7 +218,10 @@ import com.duckduckgo.app.browser.viewstate.LoadingViewState
 import com.duckduckgo.app.browser.viewstate.OmnibarViewState
 import com.duckduckgo.app.browser.viewstate.PrivacyShieldViewState
 import com.duckduckgo.app.browser.viewstate.SavedSiteChangedViewState
+import com.duckduckgo.app.browser.vpn.Route
+import com.duckduckgo.app.browser.vpn.VpnController
 import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
+import com.duckduckgo.app.browser.vpn.VpnState
 import com.duckduckgo.app.browser.webauthn.WebViewPasskeyInitializer
 import com.duckduckgo.app.browser.webshare.WebShareChooser
 import com.duckduckgo.app.browser.webshare.WebViewCompatWebShareChooser
@@ -421,6 +424,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -830,6 +834,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var vpnController: VpnController
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -2174,6 +2181,7 @@ class BrowserTabFragment :
         if (fragmentIsVisible()) {
             webViewClient.onTabForegrounded()
             rebindIfStorageChanged()
+            useTabRoute()
             googleSessionController.onTabShown()
         }
     }
@@ -2860,6 +2868,75 @@ class BrowserTabFragment :
      * as a pop-up or belongs to a shared sandbox. Custom tabs and Fire tabs are left alone.
      */
     private var boundSandbox: String? = null
+
+    private var boundRoute = Route.DIRECT
+    private var routeJob: Job? = null
+
+    // Set where pages make their requests, which is not the main thread.
+    @Volatile
+    private var heldRequests = false
+
+    @Volatile
+    private var heldPage: String? = null
+
+    // The address of the page this tab showed when it was put to sleep.
+    private var asleepAt: String? = null
+    private var asleep = false
+
+    /** A tab uses the VPN if the sandbox it is in does. Fire tabs, custom tabs and tabs of their own go direct. */
+    private fun tabRoute(): Route {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return Route.DIRECT
+        val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return Route.DIRECT
+        return if (tabSandboxes.usesVpn(sandbox)) Route.VPN else Route.DIRECT
+    }
+
+    /**
+     * Call when the tab is shown. The browser has one route at a time and it follows the tab on screen, so this
+     * asks for the tab's route. Requests the tab makes before the route is in force are held by the gate on
+     * the WebView client and made again from [onRouteChanged].
+     */
+    private fun useTabRoute() {
+        val route = tabRoute()
+        vpnController.use(route)
+        when {
+            asleep -> wake()
+            // Connections the page opened on its old route would live on, so it starts again in a new WebView.
+            route != boundRoute && webView != null -> reloadInNewWebView()
+        }
+    }
+
+    private fun onRouteChanged(wanted: Route, live: Route?, state: VpnState) {
+        val route = tabRoute()
+        val description = when {
+            route != Route.VPN -> null
+            live == Route.VPN && state is VpnState.On -> getString(R.string.vpnButtonOn, state.regionName)
+            else -> getString(R.string.vpnButtonWaiting)
+        }
+        omnibar.setVpnIndicator(live = live == Route.VPN, description = description)
+
+        if (live == route && (heldRequests || heldPage != null)) {
+            val page = heldPage
+            heldRequests = false
+            heldPage = null
+            if (page != null) webView?.loadUrl(page) else webView?.reload()
+        }
+        // A tab left running on the other route could open connections the gate never sees, such as web sockets.
+        if (wanted != route && !fragmentIsVisible() && webView != null) sleep()
+    }
+
+    private fun sleep() {
+        asleepAt = webView?.url
+        asleep = true
+        destroyWebView()
+    }
+
+    private fun wake() {
+        val page = asleepAt
+        asleep = false
+        asleepAt = null
+        configureWebView()
+        if (!page.isNullOrBlank() && page != "about:blank") navigate(page, emptyMap())
+    }
 
     /**
      * The tab view can move a tab to other storage while this fragment keeps its WebView. A WebView cannot change
@@ -4518,6 +4595,10 @@ class BrowserTabFragment :
                     showSandboxDropDown()
                 }
 
+                override fun onVpnPressed() {
+                    startActivity(VpnSettingsActivity.intent(requireContext()))
+                }
+
                 override fun onGoogleSessionPressed() {
                     onOmnibarGoogleSessionPressed()
                 }
@@ -4702,7 +4783,11 @@ class BrowserTabFragment :
             omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
             boundSandbox = sandbox
             googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
-            if (fragmentIsVisible()) googleSessionController.onTabShown()
+            boundRoute = tabRoute()
+            if (fragmentIsVisible()) {
+                vpnController.use(boundRoute)
+                googleSessionController.onTabShown()
+            }
             if (bindResult.isFailure) {
                 // A tab that was promised storage of its own must not quietly fall back to the shared one.
                 if (browserMode != BrowserMode.REGULAR || sandbox != null) {
@@ -5054,6 +5139,19 @@ class BrowserTabFragment :
             fireproofWebsiteRepository.getFireproofWebsites().observe(viewLifecycleOwner) { fireproofed ->
                 tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
             }
+        }
+        webViewClient.routeGate = { request ->
+            (vpnController.liveRoute.value == tabRoute()).also { hasRoute ->
+                if (!hasRoute) {
+                    heldRequests = true
+                    if (request.isForMainFrame) heldPage = request.url?.toString()
+                }
+            }
+        }
+        routeJob?.cancel()
+        routeJob = viewLifecycleOwner.lifecycleScope.launch {
+            combine(vpnController.wantedRoute, vpnController.liveRoute, vpnController.state) { wanted, live, state -> Triple(wanted, live, state) }
+                .collect { (wanted, live, state) -> onRouteChanged(wanted, live, state) }
         }
         googleSessionJob?.cancel()
         googleSessionJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -5761,6 +5859,7 @@ class BrowserTabFragment :
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
         rebindIfStorageChanged()
+        useTabRoute()
         googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled
