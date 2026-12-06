@@ -32,7 +32,6 @@ import com.duckduckgo.promptscoordinator.api.ModalEvaluator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -151,21 +150,21 @@ class CookiePopupOptInEvaluatorTest {
     }
 
     @Test
-    fun whenProtectionOnButClickAcceptOffThenChoiceNotRecorded() = runTest {
+    fun whenRejectingIsAlreadyOnThenTheChoiceIsRecordedWithoutAsking() = runTest {
         whenever(autoconsent.isSettingEnabled()).thenReturn(true)
         whenever(autoconsent.isClickAcceptEnabled()).thenReturn(false)
 
         testee.evaluate()
 
-        assertFalse(settingsRepository.optInPromptChoiceMade)
+        assertTrue(settingsRepository.optInPromptChoiceMade)
     }
 
     @Test
-    fun whenProtectionOnButClickAcceptOffThenModalShown() = runTest {
+    fun whenRejectingIsAlreadyOnThenThePromptIsNotShown() = runTest {
         whenever(autoconsent.isSettingEnabled()).thenReturn(true)
         whenever(autoconsent.isClickAcceptEnabled()).thenReturn(false)
 
-        assertEquals(ModalEvaluator.EvaluationResult.ModalShown, testee.evaluate())
+        assertEquals(ModalEvaluator.EvaluationResult.Skipped, testee.evaluate())
     }
 
     @Test

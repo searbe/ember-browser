@@ -83,7 +83,8 @@ class CookiePopupOptInEvaluator @Inject constructor(
             return@withContext ModalEvaluator.EvaluationResult.Skipped
         }
 
-        if (autoconsent.isSettingEnabled() && autoconsent.isClickAcceptEnabled()) {
+        // The prompt only offers to reject cookies, so there is nothing to ask once that is on.
+        if (autoconsent.isSettingEnabled()) {
             settingsRepository.optInPromptChoiceMade = true
             return@withContext ModalEvaluator.EvaluationResult.Skipped
         }
