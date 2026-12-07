@@ -65,4 +65,13 @@ sealed class ClearableData {
          */
         data class SelectedForMode(val chatUrls: Set<String>, val mode: BrowserMode) : DuckChats()
     }
+
+    /**
+     * Downloads that have not finished. Each holds the address it was downloading from, so it can be resumed.
+     * A type of its own, so clearing them never triggers what other features do on a browser data clear.
+     */
+    sealed class UnfinishedDownloads : ClearableData() {
+        /** Clear the unfinished downloads started in [mode]. */
+        data class AllForMode(val mode: BrowserMode) : UnfinishedDownloads()
+    }
 }

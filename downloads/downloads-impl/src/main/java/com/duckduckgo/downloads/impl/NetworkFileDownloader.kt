@@ -21,6 +21,7 @@ import com.duckduckgo.downloads.api.DownloadFailReason.ConnectionRefused
 import com.duckduckgo.downloads.api.FileDownloader.PendingFileDownload
 import logcat.logcat
 import javax.inject.Inject
+import kotlin.random.Random
 
 class NetworkFileDownloader @Inject constructor(
     private val filenameExtractor: FilenameExtractor,
@@ -28,7 +29,16 @@ class NetworkFileDownloader @Inject constructor(
     private val urlFileDownloader: UrlFileDownloader,
 ) {
 
-    fun download(pendingDownload: PendingFileDownload, callback: DownloadCallback) {
+    /**
+     * @param shouldStart asked just before the transfer begins. The lookup of the file's details can take a while,
+     * and the download may have been called off in the meantime, e.g. by clearing browsing data.
+     */
+    fun download(
+        pendingDownload: PendingFileDownload,
+        callback: DownloadCallback,
+        downloadId: Long = Random.nextLong(),
+        shouldStart: () -> Boolean = { true },
+    ) {
         logcat { "Start download for ${pendingDownload.url}." }
 
         logcat {
@@ -37,13 +47,18 @@ class NetworkFileDownloader @Inject constructor(
         }
 
         if (pendingDownload.contentDisposition != null && pendingDownload.mimeType != null) {
-            downloadFile(pendingDownload, callback)
+            downloadFile(pendingDownload, callback, downloadId, shouldStart)
         } else {
-            requestHeaders(pendingDownload, callback)
+            requestHeaders(pendingDownload, callback, downloadId, shouldStart)
         }
     }
 
-    private fun requestHeaders(pendingDownload: PendingFileDownload, callback: DownloadCallback) {
+    private fun requestHeaders(
+        pendingDownload: PendingFileDownload,
+        callback: DownloadCallback,
+        downloadId: Long,
+        shouldStart: () -> Boolean,
+    ) {
         logcat { "Make a HEAD request for ${pendingDownload.url} as there are no values for Content-Disposition or Content-Type." }
 
         runCatching {
@@ -78,7 +93,7 @@ class NetworkFileDownloader @Inject constructor(
                     }
                 }
 
-                downloadFile(updatedPendingDownload, callback)
+                downloadFile(updatedPendingDownload, callback, downloadId, shouldStart)
             }
         }.onFailure {
             // Network exception occurred talking to the server or an unexpected exception occurred creating the request/processing the response.
@@ -86,10 +101,27 @@ class NetworkFileDownloader @Inject constructor(
         }
     }
 
-    private fun downloadFile(pendingDownload: PendingFileDownload, callback: DownloadCallback) {
+    private fun downloadFile(
+        pendingDownload: PendingFileDownload,
+        callback: DownloadCallback,
+        downloadId: Long,
+        shouldStart: () -> Boolean,
+    ) {
         when (val extractionResult = filenameExtractor.extract(pendingDownload)) {
-            is FilenameExtractor.FilenameExtractionResult.Extracted -> downloadFile(pendingDownload, extractionResult.filename, callback)
-            is FilenameExtractor.FilenameExtractionResult.Guess -> downloadFile(pendingDownload, extractionResult.bestGuess, callback)
+            is FilenameExtractor.FilenameExtractionResult.Extracted -> downloadFile(
+                pendingDownload,
+                extractionResult.filename,
+                callback,
+                downloadId,
+                shouldStart,
+            )
+            is FilenameExtractor.FilenameExtractionResult.Guess -> downloadFile(
+                pendingDownload,
+                extractionResult.bestGuess,
+                callback,
+                downloadId,
+                shouldStart,
+            )
         }
     }
 
@@ -97,7 +129,13 @@ class NetworkFileDownloader @Inject constructor(
         pendingDownload: PendingFileDownload,
         guessedFileName: String,
         callback: DownloadCallback,
+        downloadId: Long,
+        shouldStart: () -> Boolean,
     ) {
-        urlFileDownloader.downloadFile(pendingDownload, guessedFileName, callback)
+        if (!shouldStart()) {
+            logcat { "Download for ${pendingDownload.url} was called off before it started" }
+            return
+        }
+        urlFileDownloader.downloadFile(pendingDownload, guessedFileName, callback, downloadId)
     }
 }

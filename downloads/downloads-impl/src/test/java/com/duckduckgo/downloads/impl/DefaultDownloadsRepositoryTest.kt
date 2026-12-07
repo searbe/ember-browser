@@ -95,6 +95,20 @@ class DefaultDownloadsRepositoryTest {
         }
 
     @Test
+    fun whenDownloadFinishesThenItsStoredAddressIsWiped() = runTest {
+        repository.update(downloadId = 1L, downloadStatus = FINISHED, contentLength = 10L)
+
+        verify(mockDb.downloadsDao()).clearResumeData(1L)
+    }
+
+    @Test
+    fun whenDownloadIsStillRunningThenItsStoredAddressIsKept() = runTest {
+        repository.update(downloadId = 1L, downloadStatus = STARTED, contentLength = 10L)
+
+        verify(mockDb.downloadsDao(), never()).clearResumeData(any())
+    }
+
+    @Test
     fun whenUpdateDownloadItemByIdWithDownloadStatusStartedAndContentLengthThenUpdateCalledWithSameParams() =
         runTest {
             val item = oneItem()

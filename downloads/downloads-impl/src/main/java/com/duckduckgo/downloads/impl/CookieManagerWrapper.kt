@@ -27,9 +27,11 @@ import javax.inject.Inject
 // This class is basically a convenience wrapper for easier testing
 interface CookieManagerWrapper {
     /**
-     * @return the cookie stored for the given [url] in [browserMode]'s cookie store, or null if none.
+     * @param cookieProfile the WebView profile of a tab that has one of its own. When given, only that profile's
+     * cookies are used: if the profile is gone, the download goes out without cookies.
+     * @return the cookie stored for the given [url] in that cookie store, or null if none.
      */
-    fun getCookie(url: String, browserMode: BrowserMode): String?
+    fun getCookie(url: String, browserMode: BrowserMode, cookieProfile: String? = null): String?
 }
 
 @ContributesBinding(AppScope::class)
@@ -37,7 +39,13 @@ class CookieManagerWrapperImpl @Inject constructor(
     private val cookieManagerProvider: CookieManagerProvider,
     private val dispatcherProvider: DispatcherProvider,
 ) : CookieManagerWrapper {
-    override fun getCookie(url: String, browserMode: BrowserMode): String? {
+    override fun getCookie(url: String, browserMode: BrowserMode, cookieProfile: String?): String? {
+        if (cookieProfile != null) {
+            val profileCookies = cookieManagerProvider.forProfile(cookieProfile)
+                ?: runBlocking(dispatcherProvider.main()) { cookieManagerProvider.forProfile(cookieProfile) }
+            return profileCookies?.getCookie(url)
+        }
+
         // Downloads run on a worker thread; the Fire manager (ProfileStore-backed, @UiThread) resolves
         // to null off-main until warmed, so fall back to the main thread only in that cold case.
         val cookieManager = cookieManagerProvider.forMode(browserMode)

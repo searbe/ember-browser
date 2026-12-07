@@ -19,14 +19,12 @@ package com.duckduckgo.downloads.impl
 import com.duckduckgo.downloads.api.model.DownloadItem
 
 interface DownloadsItemListener {
-
     fun onItemClicked(item: DownloadItem)
-
+    fun onItemLongClicked(item: DownloadItem)
     fun onShareItemClicked(item: DownloadItem)
-
     fun onDeleteItemClicked(item: DownloadItem)
-
     fun onCancelItemClicked(item: DownloadItem)
-
+    fun onPauseItemClicked(item: DownloadItem)
+    fun onResumeItemClicked(item: DownloadItem)
     fun onItemVisibilityChanged(visible: Boolean)
 }

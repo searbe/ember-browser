@@ -27,7 +27,9 @@ import com.duckduckgo.codegen.annotations.ContributesWorker
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.di.scopes.AppScope
 import com.duckduckgo.downloads.api.DownloadFailReason
+import com.duckduckgo.downloads.api.DownloadsRepository
 import com.duckduckgo.downloads.api.FileDownloader
+import com.duckduckgo.downloads.store.DownloadStatus
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -48,12 +50,33 @@ class FileDownloadWorker(
 
     @Inject lateinit var dispatcherProvider: DispatcherProvider
 
+    @Inject lateinit var urlFileDownloader: UrlFileDownloader
+
+    @Inject lateinit var downloadsRepository: DownloadsRepository
+
     override suspend fun doWork(): Result = withContext(dispatcherProvider.io()) {
+        val downloadId = inputData.getLong(DOWNLOAD_ID, NO_DOWNLOAD_ID)
+        // WorkManager runs work again when the process died under it. By then the download shows as paused,
+        // or was cancelled, and it is the user's to continue.
+        val rerun = runAttemptCount > 0
+        val existing = if (downloadId != NO_DOWNLOAD_ID) downloadsRepository.getDownloadItem(downloadId) else null
+        if (existing != null) {
+            val expectedStatus = if (inputData.getBoolean(IS_AUTO_RETRY, false)) DownloadStatus.RETRYING else DownloadStatus.STARTED
+            if (!rerun && existing.downloadStatus == expectedStatus) urlFileDownloader.resumeDownload(existing, callback)
+            return@withContext Result.success()
+        }
+        if (rerun || inputData.getBoolean(IS_RESUME, false)) return@withContext Result.success()
+
         val pending = inputData.toPendingFileDownload()
 
         when {
             // the worker should only handle URL downloads
-            pending.isNetworkUrl -> networkFileDownloader.download(pending, callback)
+            pending.isNetworkUrl -> if (downloadId != NO_DOWNLOAD_ID) {
+                networkFileDownloader.download(pending, callback, downloadId) { !isStopped }
+            } else {
+                networkFileDownloader.download(pending, callback)
+            }
+
             else -> callback.onError(url = pending.url, reason = DownloadFailReason.UnsupportedUrlType)
         }
 
@@ -63,24 +86,31 @@ class FileDownloadWorker(
 
 @VisibleForTesting
 internal const val URL = "URL"
+internal const val DOWNLOAD_ID = "DOWNLOAD_ID"
+internal const val IS_RESUME = "IS_RESUME"
+internal const val IS_AUTO_RETRY = "IS_AUTO_RETRY"
+private const val NO_DOWNLOAD_ID = 0L
 private const val CONTENT_DISPOSITION = "CONTENT_DISPOSITION"
 private const val MIME_TYPE = "MIME_TYPE"
 private const val SUBFOLDER = "SUBFOLDER"
 private const val DIRECTORY = "DIRECTORY"
 private const val BROWSER_MODE = "BROWSER_MODE"
+private const val COOKIE_PROFILE = "COOKIE_PROFILE"
 private const val USER_AGENT = "USER_AGENT"
 
 @VisibleForTesting
 internal const val IS_URL_COMPRESSED = "IS_URL_COMPRESSED"
 private const val BYTE_ARRAY_SIZE = 256
 
-internal fun FileDownloader.PendingFileDownload.toInputData(): Data? {
+internal fun FileDownloader.PendingFileDownload.toInputData(downloadId: Long? = null): Data? {
     val builder = Data.Builder()
+        .apply { downloadId?.let { putLong(DOWNLOAD_ID, it) } }
         .putString(CONTENT_DISPOSITION, contentDisposition)
         .putString(MIME_TYPE, mimeType)
         .putString(SUBFOLDER, subfolder)
         .putString(DIRECTORY, directory.absolutePath)
         .putString(BROWSER_MODE, browserMode.name)
+        .putString(COOKIE_PROFILE, cookieProfile)
         .putString(USER_AGENT, userAgent)
 
     return builder.putString(URL, url).putBoolean(IS_URL_COMPRESSED, false).buildIfSerializable()
@@ -106,6 +136,7 @@ fun Data.toPendingFileDownload(): FileDownloader.PendingFileDownload {
         isUrlCompressed = false,
         browserMode = getString(BROWSER_MODE)?.let { BrowserMode.valueOf(it) } ?: BrowserMode.REGULAR,
         userAgent = getString(USER_AGENT),
+        cookieProfile = getString(COOKIE_PROFILE),
     )
 }
 

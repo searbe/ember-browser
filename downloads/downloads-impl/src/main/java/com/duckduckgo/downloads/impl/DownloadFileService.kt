@@ -37,12 +37,25 @@ interface DownloadFileService {
         @Url urlString: String,
     ): Call<Void>?
 
+    // Both requests ask for the file as stored. With gzip, the first response would be unpacked on the fly and a
+    // later range request would not, so the two halves of a resumed file would not fit together.
     @Streaming
     @GET
-    @Headers("Accept: */*")
+    @Headers("Accept: */*", "Accept-Encoding: identity")
     fun downloadFile(
         @Header("Cookie") cookie: String?,
         @Header("User-Agent") userAgent: String?,
+        @Url urlString: String,
+    ): Call<ResponseBody>
+
+    @Streaming
+    @GET
+    @Headers("Accept: */*", "Accept-Encoding: identity")
+    fun resumeFile(
+        @Header("Cookie") cookie: String?,
+        @Header("User-Agent") userAgent: String?,
+        @Header("Range") range: String,
+        @Header("If-Range") ifRange: String?,
         @Url urlString: String,
     ): Call<ResponseBody>
 }

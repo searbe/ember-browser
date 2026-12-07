@@ -83,5 +83,6 @@ class ClientToolChatGrantsClearingPlugin @Inject constructor(
         ClearableData.Tabs.All, is ClearableData.Tabs.AllForMode -> true
         ClearableData.DuckChats.All, is ClearableData.DuckChats.AllForMode -> true
         is ClearableData.BrowserData.SingleForMode, is ClearableData.Tabs.SingleForMode, is ClearableData.DuckChats.SelectedForMode -> false
+        is ClearableData.UnfinishedDownloads.AllForMode -> false
     }
 }

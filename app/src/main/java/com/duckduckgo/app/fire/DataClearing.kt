@@ -313,7 +313,10 @@ class DataClearing @Inject constructor(
             duckAiFeatureState.showClearDuckAIChatHistory.value
 
         if (shouldClearTabs) clearDataAction.clearTabsOnly()
-        if (shouldClearData) clearDataAction.clearBrowserDataOnly(shouldFireDataClearPixel)
+        if (shouldClearData) {
+            clearDataAction.clearBrowserDataOnly(shouldFireDataClearPixel)
+            dataClearingTrigger.clearData(setOf(ClearableData.UnfinishedDownloads.AllForMode(BrowserMode.REGULAR)))
+        }
         if (shouldClearDuckAiChats) {
             clearDataAction.clearDuckAiChatsOnly()
             dataClearingTrigger.clearData(setOf(ClearableData.DuckChats.AllForMode(BrowserMode.REGULAR)))

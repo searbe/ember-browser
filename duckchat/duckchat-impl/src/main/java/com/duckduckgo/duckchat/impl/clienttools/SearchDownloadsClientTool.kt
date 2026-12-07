@@ -62,7 +62,7 @@ class SearchDownloadsClientTool @Inject constructor(
         val query = request.query.lowercase(Locale.ROOT)
         val results = JSONArray()
         downloadsRepository.getDownloads()
-            .filter { it.fileName.lowercase(Locale.ROOT).contains(query) }
+            .filter { it.downloadStatus in LISTED_STATUSES && it.fileName.lowercase(Locale.ROOT).contains(query) }
             .mapNotNull { download -> downloadedAt(download.createdAt)?.let { download.fileName to it } }
             .sortedByDescending { (_, downloadedAt) -> downloadedAt }
             .take(request.limit)
@@ -98,6 +98,8 @@ class SearchDownloadsClientTool @Inject constructor(
     )
 
     private companion object {
+        // Started and finished, as before. Paused and failed downloads stay in the list now and are not files to report.
+        val LISTED_STATUSES = setOf(0, 1)
         const val QUERY = "query"
         const val LIMIT = "limit"
         const val RESULTS = "results"

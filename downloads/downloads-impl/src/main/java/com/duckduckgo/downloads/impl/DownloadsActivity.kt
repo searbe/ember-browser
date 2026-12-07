@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.duckduckgo.browser.api.pdf.PdfViewerAvailability
 import com.duckduckgo.browser.api.ui.BrowserScreens.PdfViewerActivityParams
 import com.duckduckgo.browser.api.ui.BrowserScreens.PdfViewerSource
@@ -35,6 +36,7 @@ import com.duckduckgo.codegen.annotations.ContributeToActivityStarter
 import com.duckduckgo.codegen.annotations.InjectWith
 import com.duckduckgo.common.ui.DuckDuckGoActivity
 import com.duckduckgo.common.ui.view.SearchBar
+import com.duckduckgo.common.ui.view.dialog.RadioListAlertDialogBuilder
 import com.duckduckgo.common.ui.view.gone
 import com.duckduckgo.common.ui.view.hideKeyboard
 import com.duckduckgo.common.ui.view.show
@@ -51,6 +53,7 @@ import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.DisplayMessage
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.DisplayUndoMessage
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.OpenFile
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.ShareFile
+import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.ShareFiles
 import com.duckduckgo.downloads.impl.DownloadsViewModel.ViewState
 import com.duckduckgo.downloads.impl.databinding.ActivityDownloadsBinding
 import com.duckduckgo.navigation.api.GlobalActivityStarter
@@ -98,6 +101,11 @@ class DownloadsActivity : DuckDuckGoActivity() {
 
     private var searchMenuItem: MenuItem? = null
     private var deleteAllMenuItem: MenuItem? = null
+    private var sortMenuItem: MenuItem? = null
+    private var filterMenuItem: MenuItem? = null
+    private var clearUnfinishedMenuItem: MenuItem? = null
+    private var shareSelectedMenuItem: MenuItem? = null
+    private var deleteSelectedMenuItem: MenuItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,7 +147,16 @@ class DownloadsActivity : DuckDuckGoActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            android.R.id.home -> if (viewModel.viewState.value.selectionMode) {
+                viewModel.clearSelection()
+                return true
+            }
             R.id.downloads_delete_all -> viewModel.deleteAllDownloadedItems()
+            R.id.downloads_sort -> showSortDialog()
+            R.id.downloads_filter -> showFilterDialog()
+            R.id.downloads_clear_unfinished -> viewModel.onClearUnfinishedWithBrowsingDataChanged(!item.isChecked)
+            R.id.downloads_share_selected -> viewModel.shareSelected()
+            R.id.downloads_delete_selected -> viewModel.deleteSelected()
         }
         return super.onOptionsItemSelected(item)
     }
@@ -147,14 +164,21 @@ class DownloadsActivity : DuckDuckGoActivity() {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         searchMenuItem = menu.findItem(R.id.action_search)
         deleteAllMenuItem = menu.findItem(R.id.downloads_delete_all)
-        setMenuItemsVisibility(viewModel.viewState.value.hasDownloads)
+        sortMenuItem = menu.findItem(R.id.downloads_sort)
+        filterMenuItem = menu.findItem(R.id.downloads_filter)
+        clearUnfinishedMenuItem = menu.findItem(R.id.downloads_clear_unfinished)
+        shareSelectedMenuItem = menu.findItem(R.id.downloads_share_selected)
+        deleteSelectedMenuItem = menu.findItem(R.id.downloads_delete_selected)
+        renderToolbar(viewModel.viewState.value)
         initializeSearchBar()
         return super.onPrepareOptionsMenu(menu)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (searchBar.isVisible) {
+        if (viewModel.viewState.value.selectionMode) {
+            viewModel.clearSelection()
+        } else if (searchBar.isVisible) {
             hideSearchBar()
         } else {
             super.onBackPressed()
@@ -165,8 +189,13 @@ class DownloadsActivity : DuckDuckGoActivity() {
         when (command) {
             is OpenFile -> showOpen(command)
             is ShareFile -> showShare(command)
+            is ShareFiles -> downloadsFileActions.shareFiles(this@DownloadsActivity, command.items.map { File(it.filePath) })
             is DisplayMessage -> showSnackbar(command.messageId, command.arg)
-            is DisplayUndoMessage -> showUndo(command)
+            is DisplayUndoMessage -> showUndo(getString(command.messageId, command.arg), command.items)
+            is Command.DisplayUndoDeletedSeveral -> showUndo(
+                resources.getQuantityString(R.plurals.downloadsSelectedDeletedMessage, command.items.size, command.items.size),
+                command.items,
+            )
             is CancelDownload -> cancelDownload(command)
         }
     }
@@ -197,10 +226,10 @@ class DownloadsActivity : DuckDuckGoActivity() {
         downloadsFileActions.shareFile(this@DownloadsActivity, File(command.item.filePath))
     }
 
-    private fun showUndo(command: DisplayUndoMessage) {
+    private fun showUndo(message: String, items: List<DownloadItem>) {
         Snackbar.make(
             binding.root,
-            getString(command.messageId, command.arg),
+            message,
             Snackbar.LENGTH_LONG,
         ).setAction(R.string.downloadsUndoActionName) {
             // noop, handled in onDismissed callback
@@ -212,12 +241,13 @@ class DownloadsActivity : DuckDuckGoActivity() {
                 ) {
                     when (event) {
                         // handle the UNDO action here as we only have one
-                        BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_ACTION -> viewModel.insert(command.items)
+                        BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_ACTION -> viewModel.insert(items)
                         BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_SWIPE,
                         BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_MANUAL,
                         BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_TIMEOUT,
-                        -> handleDeleteAll(command.items)
-                        BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_CONSECUTIVE -> { /* noop */ }
+                        // Another message replaced this one, so Undo is gone and the files have to go too.
+                        BaseTransientBottomBar.BaseCallback.DISMISS_EVENT_CONSECUTIVE,
+                        -> handleDeleteAll(items)
                     }
                 }
             },
@@ -238,18 +268,87 @@ class DownloadsActivity : DuckDuckGoActivity() {
 
     private fun render(viewState: ViewState) {
         downloadsAdapter.updateData(viewState.filteredItems)
-        setMenuItemsVisibility(viewState.hasDownloads)
+        renderToolbar(viewState)
     }
 
-    private fun setMenuItemsVisibility(hasDownloads: Boolean) {
-        searchMenuItem?.isVisible = hasDownloads
-        deleteAllMenuItem?.isVisible = hasDownloads
+    private fun renderToolbar(viewState: ViewState) {
+        val selecting = viewState.selectionMode
+        // The selection's title and actions live in the toolbar, which the search bar covers.
+        if (selecting && searchBar.isVisible) hideSearchBar()
+        val browsing = viewState.hasDownloads && !selecting
+        searchMenuItem?.isVisible = browsing
+        // Delete All removes every download, so it is only offered while every download is in view.
+        deleteAllMenuItem?.isVisible = browsing && viewState.typeFilter == DownloadTypeFilter.ALL
+        sortMenuItem?.isVisible = browsing
+        filterMenuItem?.isVisible = browsing
+        clearUnfinishedMenuItem?.isVisible = !selecting
+        clearUnfinishedMenuItem?.isChecked = viewState.clearUnfinishedWithBrowsingData
+        shareSelectedMenuItem?.isVisible = selecting && viewState.canShareSelection
+        deleteSelectedMenuItem?.isVisible = selecting
+        supportActionBar?.title = if (selecting) {
+            resources.getQuantityString(R.plurals.downloadsSelectedCount, viewState.selectedCount, viewState.selectedCount)
+        } else {
+            getString(R.string.downloadsActivityTitle)
+        }
+    }
+
+    private fun showSortDialog() {
+        showOptionsDialog(
+            title = R.string.downloadsMenuSort,
+            options = listOf(
+                R.string.downloadsSortNewest,
+                R.string.downloadsSortOldest,
+                R.string.downloadsSortName,
+                R.string.downloadsSortLargest,
+            ),
+            selected = viewModel.viewState.value.sort.ordinal,
+        ) { viewModel.onSortSelected(DownloadSort.entries[it]) }
+    }
+
+    private fun showFilterDialog() {
+        showOptionsDialog(
+            title = R.string.downloadsMenuFilter,
+            options = listOf(
+                R.string.downloadsFilterAll,
+                R.string.downloadsFilterImages,
+                R.string.downloadsFilterVideo,
+                R.string.downloadsFilterAudio,
+                R.string.downloadsFilterDocuments,
+                R.string.downloadsFilterOther,
+            ),
+            selected = viewModel.viewState.value.typeFilter.ordinal,
+        ) { viewModel.onTypeFilterSelected(DownloadTypeFilter.entries[it]) }
+    }
+
+    private fun showOptionsDialog(
+        @StringRes title: Int,
+        options: List<Int>,
+        selected: Int,
+        onSelected: (Int) -> Unit,
+    ) {
+        // The dialog numbers its options from 1.
+        RadioListAlertDialogBuilder(this)
+            .setTitle(title)
+            .setOptions(options, selected + 1)
+            .setPositiveButton(R.string.downloadsDialogApply)
+            .setNegativeButton(R.string.downloadsCancel)
+            .setCancelable(true)
+            .addEventListener(
+                object : RadioListAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked(selectedItem: Int) {
+                        onSelected(selectedItem - 1)
+                    }
+                },
+            )
+            .show()
     }
 
     private fun setupRecyclerView() {
         downloadsAdapter.setListener(viewModel)
         binding.downloadsContentView.layoutManager = LinearLayoutManager(this)
         binding.downloadsContentView.adapter = downloadsAdapter
+        // Rows update about twice a second while downloading; the default cross-fade would make them flicker.
+        (binding.downloadsContentView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
     }
 
     private fun initializeSearchBar() {

@@ -20,13 +20,14 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.duckduckgo.common.ui.menu.PopupMenu
 import com.duckduckgo.common.ui.notifyme.NotifyMeView
 import com.duckduckgo.common.ui.view.gone
 import com.duckduckgo.common.ui.view.show
-import com.duckduckgo.common.utils.formatters.data.DataSizeFormatter
+import com.duckduckgo.downloads.api.model.DownloadItem
 import com.duckduckgo.downloads.impl.DownloadViewItem.Empty
 import com.duckduckgo.downloads.impl.DownloadViewItem.Header
 import com.duckduckgo.downloads.impl.DownloadViewItem.Item
@@ -35,12 +36,17 @@ import com.duckduckgo.downloads.impl.R.layout
 import com.duckduckgo.downloads.impl.databinding.ViewItemDownloadsEmptyBinding
 import com.duckduckgo.downloads.impl.databinding.ViewItemDownloadsHeaderBinding
 import com.duckduckgo.downloads.impl.databinding.ViewItemDownloadsNotifyMeBinding
+import com.duckduckgo.downloads.store.DownloadStatus.FAILED
 import com.duckduckgo.downloads.store.DownloadStatus.FINISHED
+import com.duckduckgo.downloads.store.DownloadStatus.PAUSED
+import com.duckduckgo.downloads.store.DownloadStatus.RETRYING
+import com.duckduckgo.downloads.store.DownloadStatus.STARTED
 import com.duckduckgo.mobile.android.databinding.RowTwoLineItemBinding
 import javax.inject.Inject
+import com.duckduckgo.mobile.android.R as CommonR
 
 class DownloadsAdapter @Inject constructor(
-    private val dataSizeFormatter: DataSizeFormatter,
+    private val subtitleFormatter: DownloadSubtitleFormatter,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val items = mutableListOf<DownloadViewItem>()
@@ -58,7 +64,7 @@ class DownloadsAdapter @Inject constructor(
                 layoutInflater = inflater,
                 binding = RowTwoLineItemBinding.inflate(inflater, parent, false),
                 listener = downloadsItemListener,
-                formatter = dataSizeFormatter,
+                formatter = subtitleFormatter,
             )
 
             VIEW_TYPE_NOTIFY_ME -> NotifyMeViewHolder(
@@ -120,7 +126,7 @@ class DownloadsAdapter @Inject constructor(
         val layoutInflater: LayoutInflater,
         val binding: RowTwoLineItemBinding,
         val listener: DownloadsItemListener,
-        val formatter: DataSizeFormatter,
+        val formatter: DownloadSubtitleFormatter,
     ) :
         RecyclerView.ViewHolder(binding.root) {
 
@@ -135,23 +141,21 @@ class DownloadsAdapter @Inject constructor(
                 ),
             )
             twoListItem.setPrimaryText(item.downloadItem.fileName)
-            val subtitle = when {
-                item.downloadItem.contentLength > 0 -> formatter.format(item.downloadItem.contentLength)
-                else -> context.getString(R.string.downloadsStateInProgress)
-            }
-            twoListItem.setSecondaryText(subtitle)
-            twoListItem.setLeadingIconResource(R.drawable.ic_document_24)
-
-            twoListItem.setClickListener {
-                if (item.downloadItem.contentLength > 0) {
-                    listener.onItemClicked(item.downloadItem)
-                }
-            }
-
-            twoListItem.setTrailingIconResource(com.duckduckgo.mobile.android.R.drawable.ic_menu_vertical_24)
+            twoListItem.setSecondaryText(formatter.format(context, item))
+            ViewCompat.setStateDescription(twoListItem, if (item.selected) context.getString(R.string.downloadsStateSelected) else null)
+            twoListItem.setLeadingIconResource(if (item.selected) CommonR.drawable.ic_check_blue_round_24 else item.downloadItem.typeIcon())
+            twoListItem.setClickListener { listener.onItemClicked(item.downloadItem) }
+            twoListItem.setLongClickListener { listener.onItemLongClicked(item.downloadItem) }
+            twoListItem.setTrailingIconResource(CommonR.drawable.ic_more_24)
             twoListItem.setTrailingIconClickListener { view ->
                 showPopupMenu(view, item)
             }
+        }
+
+        private fun DownloadItem.typeIcon(): Int = when (DownloadFileType.of(fileName)) {
+            DownloadFileType.IMAGE -> CommonR.drawable.ic_image_24
+            DownloadFileType.VIDEO -> CommonR.drawable.ic_video_24
+            else -> R.drawable.ic_document_24
         }
 
         private fun showPopupMenu(
@@ -163,20 +167,23 @@ class DownloadsAdapter @Inject constructor(
                 layout.popup_window_download_item_menu,
             )
             val view = popupMenu.contentView
-            val shareItemView = view.findViewById<View>(R.id.share)
-            val deleteItemView = view.findViewById<View>(R.id.delete)
-            val cancelItemView = view.findViewById<View>(R.id.cancel)
+            val download = item.downloadItem
+            val status = download.downloadStatus
+            val resumable = download.url != null
 
-            val downloadFinished = item.downloadItem.downloadStatus == FINISHED
-            shareItemView.show().takeIf { downloadFinished } ?: shareItemView.gone()
-            deleteItemView.show().takeIf { downloadFinished } ?: deleteItemView.gone()
-            cancelItemView.show().takeIf { !downloadFinished } ?: cancelItemView.gone()
-
-            popupMenu.apply {
-                onMenuItemClicked(shareItemView) { listener.onShareItemClicked(item.downloadItem) }
-                onMenuItemClicked(deleteItemView) { listener.onDeleteItemClicked(item.downloadItem) }
-                onMenuItemClicked(cancelItemView) { listener.onCancelItemClicked(item.downloadItem) }
+            fun bind(id: Int, visible: Boolean, onClick: () -> Unit) {
+                val itemView = view.findViewById<View>(id)
+                if (visible) itemView.show() else itemView.gone()
+                popupMenu.onMenuItemClicked(itemView, onClick)
             }
+
+            bind(R.id.pause, (status == STARTED || status == RETRYING) && resumable) { listener.onPauseItemClicked(download) }
+            bind(R.id.resume, status == PAUSED && resumable) { listener.onResumeItemClicked(download) }
+            bind(R.id.retry, (status == FAILED || status == RETRYING) && resumable) { listener.onResumeItemClicked(download) }
+            bind(R.id.share, status == FINISHED) { listener.onShareItemClicked(download) }
+            bind(R.id.delete, status == FINISHED) { listener.onDeleteItemClicked(download) }
+            bind(R.id.cancel, status != FINISHED) { listener.onCancelItemClicked(download) }
+
             popupMenu.show(binding.root, anchor)
         }
     }
@@ -210,7 +217,14 @@ class DownloadsAdapter @Inject constructor(
             oldItemPosition: Int,
             newItemPosition: Int,
         ): Boolean {
-            return old[oldItemPosition] == new[newItemPosition]
+            val oldItem = old[oldItemPosition]
+            val newItem = new[newItemPosition]
+            // A row whose progress changed is still the same row, otherwise every update would animate it out and in.
+            return if (oldItem is Item && newItem is Item) {
+                oldItem.downloadItem.downloadId == newItem.downloadItem.downloadId
+            } else {
+                oldItem == newItem
+            }
         }
 
         override fun getOldListSize(): Int {

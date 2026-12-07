@@ -29,6 +29,7 @@ import dev.zacsweers.metro.ContributesBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.random.Random
 
 @ContributesBinding(AppScope::class)
 class AndroidFileDownloader @Inject constructor(
@@ -51,7 +52,8 @@ class AndroidFileDownloader @Inject constructor(
     }
 
     private fun enqueueToWorker(pending: PendingFileDownload) {
-        val inputData = pending.toInputData()
+        // The id travels with the work so a run repeated after the process died continues the same download.
+        val inputData = pending.toInputData(downloadId = Random.nextLong())
         if (inputData == null) {
             callback.onError(url = pending.url, reason = DownloadFailReason.Other)
             return
@@ -59,6 +61,7 @@ class AndroidFileDownloader @Inject constructor(
 
         OneTimeWorkRequestBuilder<FileDownloadWorker>()
             .setInputData(inputData)
+            .addTag(RealDownloadRetryScheduler.downloadWorkTag(pending.browserMode.name))
             .build()
             .let {
                 workManager.enqueue(it)
