@@ -79,23 +79,14 @@ class CookiePopupOptInViewModelTest {
     }
 
     @Test
-    fun whenAcceptedWithProtectionAlreadyEnabledThenOnlyClickAcceptEnabled() = runTest {
-        whenever(autoconsent.isSettingEnabled()).thenReturn(true)
-
-        testee.onAcceptClicked()
-
-        verify(autoconsent).changeClickAcceptEnabled(true)
-        verify(autoconsent, never()).changeSetting(true)
-    }
-
-    @Test
-    fun whenAcceptedWithProtectionDisabledThenProtectionAndClickAcceptEnabled() = runTest {
+    fun whenAcceptedThenCookiesAreRejectedWherePossibleAndNeverAccepted() = runTest {
         whenever(autoconsent.isSettingEnabled()).thenReturn(false)
 
         testee.onAcceptClicked()
 
         verify(autoconsent).changeSetting(true)
-        verify(autoconsent).changeClickAcceptEnabled(true)
+        verify(autoconsent).changeClickAcceptEnabled(false)
+        verify(autoconsent, never()).changeClickAcceptEnabled(true)
     }
 
     @Test
