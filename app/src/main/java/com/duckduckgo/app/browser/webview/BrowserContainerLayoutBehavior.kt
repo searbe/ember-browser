@@ -44,8 +44,6 @@ class TopOmnibarBrowserContainerLayoutBehavior(
     context: Context,
     attrs: AttributeSet?,
 ) : ScrollingViewBehavior(context, attrs) {
-    private val marginOffsetPx = (MARGIN_OFFSET_DP * context.resources.displayMetrics.density).toInt()
-
     override fun onRequestChildRectangleOnScreen(
         parent: CoordinatorLayout,
         child: View,
@@ -73,21 +71,23 @@ class TopOmnibarBrowserContainerLayoutBehavior(
         }
 
     /**
-     * Sets `bottomMargin` based on the visible height of the AppBarLayout ([dependency]).
+     * Sets `bottomMargin` so that [child] ends at the bottom of the parent while the AppBarLayout ([dependency])
+     * is fully shown.
      *
      * [ScrollingViewBehavior] positions [child] below the AppBarLayout, but [child]'s `match_parent` height
-     * causes it to overflow past the parent. The correct margin equals the AppBarLayout's visible portion
-     * minus a small offset ([MARGIN_OFFSET_DP]) to reduce visual flicker during scroll.
+     * causes it to overflow past the parent, so the bar's height is taken off again as a margin.
+     *
+     * The margin is all or nothing. While the bar is partly or fully scrolled away, [child] keeps its full height
+     * and its lower edge runs off screen for the length of the transition. Tracking the bar's visible height
+     * instead would resize the web page on every frame of a scroll, and pages lay out against that height.
      */
     internal fun correctBottomMargin(child: View, dependency: View) {
         if (child.isGone) return
         val lp = child.layoutParams as? CoordinatorLayout.LayoutParams ?: return
-        val visibleHeight = dependency.height + dependency.top
-        // Only apply the offset during scroll (partially collapsed) to reduce visual stutter.
-        // When fully expanded, use the exact visible height to avoid cutting off content.
-        val newMargin = if (dependency.top < 0) maxOf(0, visibleHeight - marginOffsetPx) else visibleHeight
+        val newMargin = if (dependency.top < 0) 0 else dependency.height + dependency.top
         if (lp.bottomMargin != newMargin) {
             lp.bottomMargin = newMargin
+            child.requestLayout()
         }
     }
 }
@@ -128,12 +128,8 @@ private fun offsetByBottomElementVisibleHeight(
     child: View,
     dependency: View,
 ): Boolean {
-    val newBottomPadding =
-        if (dependency.isGone) {
-            0
-        } else {
-            dependency.measuredHeight - dependency.translationY.toInt()
-        }
+    // All or nothing, for the reason given in TopOmnibarBrowserContainerLayoutBehavior.correctBottomMargin.
+    val newBottomPadding = if (dependency.isGone || dependency.translationY > 0f) 0 else dependency.measuredHeight
     return if (child.paddingBottom != newBottomPadding) {
         child.setPadding(
             0,
@@ -146,7 +142,6 @@ private fun offsetByBottomElementVisibleHeight(
         false
     }
 }
-private const val MARGIN_OFFSET_DP = 7
 
 private fun View.isBrowserNavigationBar(): Boolean = this is BrowserNavigationBarView
 

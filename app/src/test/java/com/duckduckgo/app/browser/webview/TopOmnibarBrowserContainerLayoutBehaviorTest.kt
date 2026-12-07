@@ -76,17 +76,29 @@ class TopOmnibarBrowserContainerLayoutBehaviorTest {
     }
 
     @Test
-    fun whenDependencyPartiallyCollapsedThenMarginSetToVisiblePortionMinusOffset() {
+    fun whenDependencyPartiallyCollapsedThenMarginIsZeroSoThePageIsNotResizedMidScroll() {
         dependency.layout(0, -112, 500, 112)
 
         val lp = child.layoutParams as CoordinatorLayout.LayoutParams
-        lp.bottomMargin = 0
+        lp.bottomMargin = 224
         child.layoutParams = lp
 
         behavior.correctBottomMargin(child, dependency)
 
-        val marginOffsetPx = (7 * child.resources.displayMetrics.density).toInt()
-        assertEquals(112 - marginOffsetPx, (child.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin)
+        assertEquals(0, (child.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin)
+    }
+
+    @Test
+    fun whenDependencyBarelyCollapsedThenMarginIsZero() {
+        dependency.layout(0, -1, 500, 223)
+
+        val lp = child.layoutParams as CoordinatorLayout.LayoutParams
+        lp.bottomMargin = 224
+        child.layoutParams = lp
+
+        behavior.correctBottomMargin(child, dependency)
+
+        assertEquals(0, (child.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin)
     }
 
     @Test
@@ -114,19 +126,5 @@ class TopOmnibarBrowserContainerLayoutBehaviorTest {
         behavior.correctBottomMargin(child, dependency)
 
         assertEquals(50, (child.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin)
-    }
-
-    @Test
-    fun whenVisibleHeightLessThanOffsetThenMarginIsZero() {
-        // dependency.top = -220, height = 224, visible = 4, less than marginOffsetPx
-        dependency.layout(0, -220, 500, 4)
-
-        val lp = child.layoutParams as CoordinatorLayout.LayoutParams
-        lp.bottomMargin = 50
-        child.layoutParams = lp
-
-        behavior.correctBottomMargin(child, dependency)
-
-        assertEquals(0, (child.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin)
     }
 }
