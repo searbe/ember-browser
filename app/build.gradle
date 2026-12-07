@@ -141,8 +141,8 @@ android {
             applicationIdSuffix ".debug"
             pseudoLocalesEnabled false
             manifestPlaceholders = [
-                    appIcon     : "@mipmap/ic_launcher_blue",
-                    appIconRound: "@mipmap/ic_launcher_blue_round"
+                    appIcon     : "@mipmap/ic_launcher_red",
+                    appIconRound: "@mipmap/ic_launcher_red_round"
             ]
         }
         release {
@@ -153,7 +153,16 @@ android {
                     appIconRound: "@mipmap/ic_launcher_red_round"
             ]
 
-            if (project.hasProperty('useUploadSigning')) {
+            if (project.hasProperty('personalBuild')) {
+                // An optimised build for one's own phone. It takes the debug build's app id, icon and key, so it
+                // installs next to the Play Store app and updates a debug build in place, keeping its data.
+                applicationIdSuffix ".debug"
+                manifestPlaceholders = [
+                        appIcon     : "@mipmap/ic_launcher_red",
+                        appIconRound: "@mipmap/ic_launcher_red_round"
+                ]
+                signingConfig = signingConfigs.debug
+            } else if (project.hasProperty('useUploadSigning')) {
                 signingConfig = signingConfigs.upload
             } else if (isValidSigningConfig(signingConfigs.release)) {
                 signingConfig = signingConfigs.release

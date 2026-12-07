@@ -1,0 +1,6 @@
+{"cell": 24, "origin": [20, 20], "pitch": [40, 56], "stroke": 2, "ink": "#1d2126",
+ "rows": [
+  ["arrow-left","arrow-right","reload","close","home","tabs","plus","menu","search","fire"],
+  ["bookmark","share","download","find-in-page","print","desktop","fullscreen-enter","fullscreen-exit","settings","trash"],
+  ["pin","pin-filled","pay","shield","lock","pause","play","retry","sort","filter"]
+ ]}
