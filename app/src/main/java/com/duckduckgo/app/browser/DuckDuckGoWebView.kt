@@ -71,6 +71,13 @@ import javax.inject.Inject
 class DuckDuckGoWebView :
     WebView,
     NestedScrollingChild3 {
+    /**
+     * Set while the user has chosen a user agent for this tab. Code that would pick a user agent per website
+     * leaves the WebView's setting alone while this is set.
+     */
+    @Volatile
+    var userAgentOverride: String? = null
+
     private var lastClampedTopY: Boolean = true // when created we are always at the top
     private var contentAllowsSwipeToRefresh: Boolean = true
     private var enableSwipeRefreshCallback: ((Boolean) -> Unit)? = null

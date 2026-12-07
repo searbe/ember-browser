@@ -392,6 +392,7 @@ class WebViewRequestInterceptor(
         return if (request.isForMainFrame && request.method == "GET") {
             val url = request.url ?: return null
             if (requestWasInTheStack(url, webView)) return null
+            if ((webView as? DuckDuckGoWebView)?.userAgentOverride != null) return null
             val desktopSiteEnabled = webViewClientListener?.isDesktopSiteEnabled(url.toString()) == true
             val currentAgent = withContext(dispatchers.main()) { webView.settings.userAgentString }
             val newAgent = requestRewriteDecision.userAgent(url.toString(), desktopSiteEnabled)

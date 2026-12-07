@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~ Copyright (c) 2022 DuckDuckGo
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<resources>
+    <string name="userAgentDialogTitle" instruction="Title of the dialog for choosing which web browser this tab tells websites it is">Browser this tab claims to be</string>
+    <string name="userAgentDialogMessage" instruction="Explains the user agent choice">Some sites block browsers they don\'t recognise. The choice applies to every site opened in this tab.</string>
+    <string name="userAgentOptionDefault" instruction="User agent option: the browser's normal behaviour">Default</string>
+    <string name="userAgentOptionChromeAndroid" instruction="User agent option. Chrome and Android are product names">Chrome on Android</string>
+    <string name="userAgentOptionFirefoxAndroid" instruction="User agent option. Firefox and Android are product names">Firefox on Android</string>
+    <string name="userAgentOptionSafariIphone" instruction="User agent option. Safari and iPhone are product names">Safari on iPhone</string>
+    <string name="userAgentOptionChromeDesktop" instruction="User agent option. Chrome and Windows are product names">Chrome on Windows</string>
+    <string name="userAgentOptionFirefoxDesktop" instruction="User agent option. Firefox and Windows are product names">Firefox on Windows</string>
+    <string name="userAgentOptionSafariMac" instruction="User agent option. Safari and Mac are product names">Safari on Mac</string>
+    <string name="userAgentDialogSave" instruction="Button that applies the chosen user agent and reloads the page">Apply</string>
+</resources>
