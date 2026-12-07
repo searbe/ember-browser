@@ -26,6 +26,8 @@ import com.duckduckgo.app.browser.api.WebViewCapabilityChecker
 import com.duckduckgo.app.browser.api.WebViewCapabilityChecker.WebViewCapability.DeleteBrowsingData
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
 import com.duckduckgo.app.browser.customtabs.CustomTabActivity
+import com.duckduckgo.app.browser.googlesession.GoogleSessionVault
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.app.browser.payments.PaymentRequestSites
 import com.duckduckgo.app.fire.AppCacheClearer
 import com.duckduckgo.app.fire.FireActivity
@@ -139,6 +141,7 @@ class ClearPersonalDataAction(
     private val siteDataCleaner: SiteDataCleaner,
     private val sitePreferencesDataClearer: SitePreferencesDataClearer,
     private val paymentRequestSites: PaymentRequestSites,
+    private val googleSessions: GoogleSessions,
 ) : ClearDataAction {
 
     override fun killAndRestartProcess(notifyDataCleared: Boolean, enableTransitionAnimation: Boolean, deletedTabCount: Int, query: String?) {
@@ -256,6 +259,7 @@ class ClearPersonalDataAction(
         paymentRequestSites.clearAllExcept(fireproofEntities.map { it.domain }.toSet())
         // Clearing data disconnects Google: the session is saved first and its cookies are removed from the tab that
         // holds them. The saved session stays, like a saved password. A tab's cookie store is looked up on the main thread.
+        withContext(dispatchers.main()) { googleSessions.disconnect(GoogleSessionVault.DEFAULT_STORE, forget = false) }
         thirdPartyCookieManager.clearAllData()
     }
 

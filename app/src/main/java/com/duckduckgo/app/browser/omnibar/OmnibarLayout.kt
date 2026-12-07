@@ -66,6 +66,7 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.IncludeCustomTabToolbarBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
 import com.duckduckgo.app.browser.databinding.IncludeNewCustomTabToolbarBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.menu.showBrowserMenuIcon
 import com.duckduckgo.app.browser.nativeinput.applyDuckAiIconStyling
 import com.duckduckgo.app.browser.omnibar.Omnibar.ItemPressedListener
@@ -348,6 +349,8 @@ class OmnibarLayout @JvmOverloads constructor(
     private var paymentRequestButtonAllowed = false
     private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
     private var tabSandboxed = false
+    private val googleSessionButton: ImageView by lazy { findViewById(R.id.googleSessionButton) }
+    private var googleSessionState = GoogleSessionState.HIDDEN
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -547,6 +550,9 @@ class OmnibarLayout @JvmOverloads constructor(
             omnibarItemPressedListener?.onSandboxPressed()
         }
 
+        googleSessionButton.setOnClickListener {
+            omnibarItemPressedListener?.onGoogleSessionPressed()
+        }
         duckAIHeader.setOnClickListener {
             viewModel.onDuckAiHeaderClicked()
         }
@@ -789,6 +795,20 @@ class OmnibarLayout @JvmOverloads constructor(
         sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
     }
 
+    override fun setGoogleSessionState(state: GoogleSessionState) {
+        googleSessionState = state
+        renderGoogleSessionButton()
+    }
+
+    private fun renderGoogleSessionButton() {
+        val googleConnected = googleSessionState == GoogleSessionState.CONNECTED
+        googleSessionButton.isVisible = paymentRequestButtonAllowed && googleSessionState != GoogleSessionState.HIDDEN
+        googleSessionButton.setImageResource(if (googleConnected) R.drawable.ic_account_solid_24 else R.drawable.ic_account_24)
+        googleSessionButton.contentDescription = context.getString(
+            if (googleConnected) R.string.googleSessionConnectedContentDescription else R.string.googleSessionAvailableContentDescription,
+        )
+    }
+
     private fun renderPaymentRequestButton() {
         val enabled = paymentRequestState == PaymentRequestState.ENABLED
         paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
@@ -834,6 +854,7 @@ class OmnibarLayout @JvmOverloads constructor(
         paymentRequestButtonAllowed = viewState.viewMode is ViewMode.Browser && !viewState.showFindInPage && showsPageAddress
         renderPaymentRequestButton()
         renderSandboxButton()
+        renderGoogleSessionButton()
         tabsMenu.isVisible = newTransitionState.showTabsMenu
         // The fire/+ slot is shared: in a Duck.ai chat the + icon takes over from fire as the
         // leading action, but only when the native chat input is enabled. Users with the

@@ -56,6 +56,8 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.ActivityTabSwitcherBinding
 import com.duckduckgo.app.browser.databinding.PopupTabsMenuBinding
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
+import com.duckduckgo.app.browser.googlesession.addGoogleSession
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarObserver
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarView
 import com.duckduckgo.app.browser.omnibar.OmnibarType
@@ -144,6 +146,9 @@ class TabSwitcherActivity :
     CoroutineScope {
     override val coroutineContext: CoroutineContext
         get() = SupervisorJob() + dispatchers.main()
+
+    @Inject
+    lateinit var googleSessions: GoogleSessions
 
     @Inject
     lateinit var paymentRequestSites: PaymentRequestSites
@@ -1151,6 +1156,7 @@ class TabSwitcherActivity :
         if (!tab.isNewTabPage) menu.addPin(tabsAdapter.isPinned(tab.id)) { viewModel.onTabPinToggled(tab.id) }
         menu.addSandbox(tabSandboxes, tab, this::onSandboxNewTabRequested)
         menu.addPayments(paymentRequestSites, tab.tabEntity.url)
+        menu.addGoogleSession(googleSessions, tabSandboxes.sandboxOf(tab.id))
         menu.addClose { viewModel.onTabCloseInNormalModeRequested(tab) }
         menu.show()
     }

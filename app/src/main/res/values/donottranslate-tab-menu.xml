@@ -18,5 +18,7 @@
     <string name="tabMoreContentDescription" instruction="Accessibility label of the button on a tab in the tab view that opens the tab's controls">Tab options</string>
     <string name="tabMenuPaymentsAllow" instruction="Tab menu item that lets the tab's site open payment apps such as Google Pay">Allow Payment Apps on This Site</string>
     <string name="tabMenuPaymentsDisallow" instruction="Tab menu item that stops the tab's site opening payment apps">Stop Allowing Payment Apps</string>
+    <string name="tabMenuGoogleConnect" instruction="Tab menu item that connects the saved Google session">Connect Google</string>
+    <string name="tabMenuGoogleDisconnect" instruction="Tab menu item that disconnects Google and deletes its cookies from the browser">Disconnect Google</string>
     <string name="tabMenuClose" instruction="Tab menu item that closes the tab">Close Tab</string>
 </resources>

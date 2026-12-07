@@ -58,6 +58,7 @@ import com.duckduckgo.app.browser.applinks.AppSchemeInterceptionFeature
 import com.duckduckgo.app.browser.certificates.rootstore.CertificateValidationState
 import com.duckduckgo.app.browser.certificates.rootstore.TrustedCertificateStore
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
 import com.duckduckgo.app.browser.logindetection.DOMLoginDetector
 import com.duckduckgo.app.browser.logindetection.WebNavigationEvent
@@ -274,6 +275,8 @@ class BrowserWebViewClient @Inject constructor(
     }
 
     var paymentRequests: PaymentRequestController? = null
+    var googleSession: GoogleSessionController? = null
+
     /** Asked about every link the user follows. Returns true if the tab will load the address itself, in other storage. */
     var siteSandboxSwitch: ((Uri) -> Boolean)? = null
 
@@ -297,6 +300,7 @@ class BrowserWebViewClient @Inject constructor(
         val switchesSandbox = request.isForMainFrame && !isRedirect && hasGesture && siteSandboxSwitch?.invoke(url) == true
         val overridden = switchesSandbox || shouldOverride(view, url, request.isForMainFrame, isRedirect, hasGesture)
         if (request.isForMainFrame && !overridden) paymentRequests?.onMainFrameNavigation(view, url.toString())
+        if (request.isForMainFrame && !overridden) googleSession?.onMainFrameNavigation(url.toString())
         if (request.isForMainFrame) {
             webViewClientListener?.onMainFrameNavigationDecided(loadsInThisTab = !overridden)
         }
@@ -679,6 +683,8 @@ class BrowserWebViewClient @Inject constructor(
             webView.reload()
         }
 
+        googleSession?.onMainFrameNavigation(url)
+
         // Handle app-scheme URLs that bypass shouldOverrideUrlLoading (e.g., window.open with intent:// URLs)
         if (url != null && interceptAppSchemeUrl(webView, url)) {
             logcat { "interceptAppSchemeUrl: intercepted $url in onPageStarted, returning early" }
@@ -967,6 +973,7 @@ class BrowserWebViewClient @Inject constructor(
                 }
                 if (request.isForMainFrame && !request.isSpeculativeLoad()) updateGesturedPost(request, webView.url)
                 request.url?.let { if (PaymentRequestController.isGooglePayScript(it)) paymentRequests?.onPaymentAttempted() }
+                request.url?.let { googleSession?.onResourceRequested(it) }
                 webView.url
             }
             logcat(VERBOSE) { "Intercepting resource ${request.url} type:${request.method} on page $documentUrl" }

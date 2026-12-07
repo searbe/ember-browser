@@ -112,6 +112,7 @@ class ClearPersonalDataActionTest {
         siteDataCleaner = siteDataCleaner,
         sitePreferencesDataClearer = mockSitePreferencesDataClearer,
         paymentRequestSites = org.mockito.kotlin.mock(),
+        googleSessions = org.mockito.kotlin.mock(),
     )
 
     @Test

@@ -154,6 +154,8 @@ import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExterna
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.ErrorAccessingMediaApp
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.MediaCaptured
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.NoMediaCaptured
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
+import com.duckduckgo.app.browser.googlesession.GoogleSessionTabUi
 import com.duckduckgo.app.browser.history.NavigationHistorySheet
 import com.duckduckgo.app.browser.history.NavigationHistorySheet.NavigationHistorySheetListener
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
@@ -831,6 +833,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
+
+    @Inject
+    lateinit var googleSessionController: GoogleSessionController
 
     private lateinit var omnibar: Omnibar
 
@@ -2169,6 +2174,7 @@ class BrowserTabFragment :
         super.onStart()
         if (fragmentIsVisible()) webViewClient.onTabForegrounded()
         if (fragmentIsVisible()) rebindIfStorageChanged()
+        if (fragmentIsVisible()) googleSessionController.onTabShown()
     }
 
     override fun onResume() {
@@ -2782,6 +2788,8 @@ class BrowserTabFragment :
         nativeInputManager.hideNativeInput(animate = false, isNavigation = true)
         viewModel.onUserSubmittedQuery(query)
     }
+
+    private var googleSessionUi: GoogleSessionTabUi? = null
 
     /**
      * The storage this tab's WebView must use. Every regular tab gets storage of its own unless it was opened
@@ -4402,6 +4410,10 @@ class BrowserTabFragment :
                     showSandboxDropDown()
                 }
 
+                override fun onGoogleSessionPressed() {
+                    googleSessionUi?.onButtonPressed()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4585,6 +4597,8 @@ class BrowserTabFragment :
             val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
             omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
             boundSandbox = sandbox
+            googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
+            if (fragmentIsVisible()) googleSessionController.onTabShown()
             if (bindResult.isFailure) {
                 // A tab that was promised storage of its own must not quietly fall back to the shared one.
                 if (browserMode != BrowserMode.REGULAR || sandbox != null) {
@@ -4926,6 +4940,8 @@ class BrowserTabFragment :
     private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
         webViewClient.paymentRequests = paymentRequestController
 
+        webViewClient.googleSession = googleSessionController
+
         webViewClient.siteSandboxSwitch = { uri ->
             val url = uri.toString()
             when {
@@ -4939,6 +4955,10 @@ class BrowserTabFragment :
                 tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
             }
         }
+
+        googleSessionUi?.stop()
+        googleSessionUi = GoogleSessionTabUi(binding.rootView, googleSessionController, omnibar::setGoogleSessionState) { this.webView?.reload() }
+        googleSessionUi?.start(viewLifecycleOwner.lifecycleScope)
 
         viewLifecycleOwner.lifecycleScope.launch(dispatchers.main()) {
             paymentRequestController.attach(webView)
@@ -5640,6 +5660,7 @@ class BrowserTabFragment :
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
         rebindIfStorageChanged()
+        googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled
         // away on a previous visit isn't left as an icons-only strip.

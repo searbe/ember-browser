@@ -329,6 +329,20 @@
                                 app:layout_constraintEnd_toEndOf="parent">
 
                                 <ImageView
+                                    android:id="@+id/googleSessionButton"
+                                    android:layout_width="@dimen/toolbarIcon"
+                                    android:layout_height="@dimen/toolbarIcon"
+                                    android:background="@drawable/selectable_item_rounded_corner_background"
+                                    android:contentDescription="@string/googleSessionAvailableContentDescription"
+                                    android:scaleType="center"
+                                    android:visibility="gone"
+                                    app:layout_constraintBottom_toBottomOf="parent"
+                                    app:layout_constraintEnd_toStartOf="@id/sandboxButton"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:srcCompat="@drawable/ic_account_24"
+                                    app:tint="?attr/daxColorPrimaryIcon" />
+
+                                <ImageView
                                     android:id="@+id/sandboxButton"
                                     android:layout_width="@dimen/toolbarIcon"
                                     android:layout_height="@dimen/toolbarIcon"

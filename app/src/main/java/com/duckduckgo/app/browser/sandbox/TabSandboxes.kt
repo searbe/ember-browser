@@ -27,6 +27,7 @@ import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.duckduckgo.app.browser.customtabs.CustomTabViewModel.Companion.CUSTOM_TAB_NAME_PREFIX
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
 import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.data.store.api.SharedPreferencesProvider
 import com.duckduckgo.di.scopes.AppScope
@@ -171,6 +172,7 @@ interface TabSandboxes {
 class RealTabSandboxes @Inject constructor(
     sharedPreferencesProvider: SharedPreferencesProvider,
     private val profiles: SandboxProfiles,
+    private val googleSessions: GoogleSessions,
 ) : TabSandboxes {
 
     // Tab id to profile name.
@@ -378,6 +380,8 @@ class RealTabSandboxes @Inject constructor(
         if (!isSupported()) return
         val inUse = tabs.all.values.filterIsInstance<String>().toSet() + shared.all.keys
         profiles.names().filter { it.startsWith(PROFILE_PREFIX) && it !in inUse }.forEach {
+            // A Google session held in this storage is saved before its cookies go.
+            googleSessions.beforeStoreCleared(it)
             profiles.deleteOrWipe(it)
         }
     }
