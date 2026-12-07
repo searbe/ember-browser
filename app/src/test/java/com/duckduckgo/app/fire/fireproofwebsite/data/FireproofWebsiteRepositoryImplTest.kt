@@ -63,6 +63,7 @@ class FireproofWebsiteRepositoryImplTest {
             db.fireproofWebsiteDao(),
             coroutineRule.testDispatcherProvider,
             lazyFaviconManager,
+            pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
         )
     }
 
