@@ -18,6 +18,7 @@ package com.duckduckgo.app.di
 
 import android.content.Context
 import com.duckduckgo.app.global.api.*
+import com.duckduckgo.app.global.api.TelemetryBlockingInterceptor
 import com.duckduckgo.appbuildconfig.api.AppBuildConfig
 import com.duckduckgo.common.utils.AppUrl.Url
 import com.duckduckgo.common.utils.plugins.PluginPoint
@@ -61,6 +62,7 @@ class NetworkModule {
         val cacheLocation = File(context.cacheDir, NetworkApiCache.FILE_NAME)
         val cache = Cache(cacheLocation, CACHE_SIZE)
         return OkHttpClient.Builder()
+            .addInterceptor(TelemetryBlockingInterceptor())
             .addInterceptor(apiRequestInterceptor)
             .cache(cache).apply {
                 apiInterceptorPlugins.getPlugins().forEach {
@@ -96,6 +98,7 @@ class NetworkModule {
         pixelInterceptorPlugins: PluginPoint<PixelInterceptorPlugin>,
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .addInterceptor(TelemetryBlockingInterceptor())
             .addInterceptor(apiRequestInterceptor)
             .addInterceptor(pixelReQueryInterceptor)
             .apply {

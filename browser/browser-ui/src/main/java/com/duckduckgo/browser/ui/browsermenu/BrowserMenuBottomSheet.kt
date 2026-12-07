@@ -362,7 +362,8 @@ class BrowserMenuBottomSheet(
         privacyProtectionMenuItem.setIcon(
             if (viewState.isPrivacyProtectionDisabled) drawable.ic_shield_24 else drawable.ic_shield_disabled_24,
         )
-        brokenSiteMenuItem.isVisible = viewState.canReportSite
+        // Ember sends nothing to DuckDuckGo, so a report would go nowhere.
+        brokenSiteMenuItem.isVisible = false
 
         autofillMenuItem.isVisible = viewState.showAutofill
 
