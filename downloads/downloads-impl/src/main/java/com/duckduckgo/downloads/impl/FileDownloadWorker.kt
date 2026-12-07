@@ -95,6 +95,7 @@ private const val MIME_TYPE = "MIME_TYPE"
 private const val SUBFOLDER = "SUBFOLDER"
 private const val DIRECTORY = "DIRECTORY"
 private const val BROWSER_MODE = "BROWSER_MODE"
+private const val COOKIE_PROFILE = "COOKIE_PROFILE"
 private const val USER_AGENT = "USER_AGENT"
 
 @VisibleForTesting
@@ -109,6 +110,7 @@ internal fun FileDownloader.PendingFileDownload.toInputData(downloadId: Long? = 
         .putString(SUBFOLDER, subfolder)
         .putString(DIRECTORY, directory.absolutePath)
         .putString(BROWSER_MODE, browserMode.name)
+        .putString(COOKIE_PROFILE, cookieProfile)
         .putString(USER_AGENT, userAgent)
 
     return builder.putString(URL, url).putBoolean(IS_URL_COMPRESSED, false).buildIfSerializable()
@@ -134,6 +136,7 @@ fun Data.toPendingFileDownload(): FileDownloader.PendingFileDownload {
         isUrlCompressed = false,
         browserMode = getString(BROWSER_MODE)?.let { BrowserMode.valueOf(it) } ?: BrowserMode.REGULAR,
         userAgent = getString(USER_AGENT),
+        cookieProfile = getString(COOKIE_PROFILE),
     )
 }
 

@@ -21,6 +21,7 @@ package com.duckduckgo.app.di
 import android.annotation.SuppressLint
 import com.duckduckgo.adclick.api.AdClickManager
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.fire.store.TabVisitedSitesRepository
@@ -89,6 +90,7 @@ abstract class TabRepositoryModule {
             pageTitleFetcher: PageTitleFetcher,
             pageContextJSHelper: DuckAiPageContextLifecycle,
             pinnedTabs: PinnedTabs,
+            tabSandboxes: TabSandboxes,
         ): TabDataRepository = TabDataRepository(
             tabsDao = tabsDao,
             siteFactory = siteFactory,
@@ -110,6 +112,7 @@ abstract class TabRepositoryModule {
             pageContextJSHelper = pageContextJSHelper,
         )
             .also { it.pinnedTabs = pinnedTabs }
+            .also { it.tabSandboxes = tabSandboxes }
 
         @Provides
         @SingleIn(AppScope::class)

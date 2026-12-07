@@ -27,6 +27,7 @@ import com.duckduckgo.app.browser.DuckDuckGoUrlDetector
 import com.duckduckgo.app.browser.certificates.BypassedSSLCertificatesRepository
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.omnibar.StandardizedLeadingIconFeatureToggle
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.fire.store.TabVisitedSitesRepository
@@ -818,6 +819,31 @@ class TabDataRepositoryTest {
         assertEquals("http://example.com", reinsertedTab?.url)
         assertEquals("Example", reinsertedTab?.title)
         db.close()
+    }
+
+    @Test
+    fun whenTabsAreDeletedThenTheyLeaveTheirSandboxes() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository().apply { this.tabSandboxes = sandboxes }
+
+        testee.delete(TabEntity(tabId = "a", position = 0))
+        testee.deleteTabs(listOf("b"))
+
+        verify(sandboxes).leave("a")
+        verify(sandboxes).leave("b")
+    }
+
+    @Test
+    fun whenAllTabsAreDeletedThenOnlyPinnedTabsStaySandboxed() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository().apply {
+            this.pinnedTabs = pinned("pinned")
+            this.tabSandboxes = sandboxes
+        }
+
+        testee.deleteAll()
+
+        verify(sandboxes).leaveAllExcept(setOf("pinned"))
     }
 
     @Test

@@ -23,6 +23,8 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.distinctUntilChanged
 import com.duckduckgo.adclick.api.AdClickManager
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.sandbox.NoTabSandboxes
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.di.AppCoroutineScope
@@ -123,11 +125,14 @@ class TabDataRepository(
     var pinnedTabs: PinnedTabs = NoPinnedTabs
 
     /** Where each tab keeps its cookies and storage, told here when a tab is created or closed. Set like [pinnedTabs]. */
+    var tabSandboxes: TabSandboxes = NoTabSandboxes
+
     override suspend fun add(
         url: String?,
         skipHome: Boolean,
     ): String = withContext(dispatchers.io()) {
         val tabId = generateTabId()
+        tabSandboxes.claimChosenSandbox(tabId)
         val flag = getAndCacheTabInsertionFixesFlag()
         val siteData = if (flag) {
             buildSiteData(url, tabId)
@@ -145,6 +150,7 @@ class TabDataRepository(
         sourceTabId: String,
     ): String = withContext(dispatchers.io()) {
         val tabId = generateTabId()
+        tabSandboxes.inherit(newTabId = tabId, sourceTabId = sourceTabId)
         val flag = getAndCacheTabInsertionFixesFlag()
         val siteData = if (flag) {
             buildSiteData(url, tabId)
@@ -303,6 +309,7 @@ class TabDataRepository(
         tabId: String,
     ) {
         val newTabId = generateTabId()
+        tabSandboxes.inherit(newTabId = newTabId, sourceTabId = tabId)
         databaseExecutor().scheduleDirect {
             val position = tabsDao.tab(tabId)?.position ?: -1
             val tab = TabEntity(
@@ -435,6 +442,7 @@ class TabDataRepository(
 
     private fun clearAllSiteData(tabIds: List<String>) {
         tabIds.forEach { tabId ->
+            tabSandboxes.leave(tabId)
             webViewSessionStorage.deleteSession(tabId)
             adClickManager.clearTabId(tabId)
             deleteOldPreviewImages(tabId)
@@ -486,6 +494,8 @@ class TabDataRepository(
 
         purgeDeletableTabsJob += appCoroutineScope.launch(dispatchers.io()) {
             tabsDao.purgeDeletableTabsAndUpdateSelection()
+            // Some tabs are removed straight from the database, so the sandbox records are checked against it here.
+            tabSandboxes.forgetClosedTabs(tabsDao.tabs().map { it.tabId }.toSet() + tabsDao.getDeletableTabIds())
         }
         purgeDeletableTabsJob.join()
     }
@@ -558,6 +568,7 @@ class TabDataRepository(
         logcat(INFO) { "Deleting tabs right now" }
         pageContextJSHelper.clearAll()
         val pinned = pinnedTabs.pinnedTabIds.value
+        tabSandboxes.leaveAllExcept(pinned)
         if (pinned.isEmpty()) {
             tabsDao.deleteAllTabs()
         } else {

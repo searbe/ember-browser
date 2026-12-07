@@ -63,7 +63,8 @@ class FireproofingReferenceTest(private val testCase: TestCase) {
     private val cookieManager = cookieManagerProvider.forMode(BrowserMode.REGULAR)!!
     private val fireproofWebsiteDao = db.fireproofWebsiteDao()
     private val webViewDatabaseLocator = WebViewDatabaseLocator(context)
-    private val fireproofWebsiteRepositoryImpl = FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, DefaultDispatcherProvider(), mock())
+    private val fireproofWebsiteRepositoryImpl =
+        FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, DefaultDispatcherProvider(), mock(), com.duckduckgo.app.tabs.pinned.NoPinnedTabs)
     private val mockDuckAiHostProvider: DuckAiHostProvider = mock()
     private lateinit var testee: WebViewCookieManager
 

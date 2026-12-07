@@ -59,10 +59,15 @@ import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarObserver
 import com.duckduckgo.app.browser.navigation.bar.view.BrowserNavigationBarView
 import com.duckduckgo.app.browser.omnibar.OmnibarType
+import com.duckduckgo.app.browser.payments.PaymentRequestSites
+import com.duckduckgo.app.browser.sandbox.SandboxTabViewActions
+import com.duckduckgo.app.browser.sandbox.SharedSandbox
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.browser.tabs.transition.NewTabTransitionConfigProvider
 import com.duckduckgo.app.browser.tabs.transition.PendingNewTabTransitions
 import com.duckduckgo.app.browser.tabs.transition.capturePicture
+import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.pixels.BrowserModeSwitchSource
 import com.duckduckgo.app.settings.SettingsActivity
 import com.duckduckgo.app.settings.db.SettingsDataStore
@@ -85,6 +90,7 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.Command.ShowUndoBookmarkM
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.Command.ShowUndoDeleteTabsMessage
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.ViewState.Mode
 import com.duckduckgo.app.tabs.ui.TabSwitcherViewModel.ViewState.Mode.Selection
+import com.duckduckgo.browser.api.ui.BrowserScreens.SettingsScreenNoParams
 import com.duckduckgo.browser.api.ui.BrowserScreens.TabSwitcherScreenNoParams
 import com.duckduckgo.browser.api.ui.BrowserScreens.TabSwitcherScreenWithParams
 import com.duckduckgo.browsermode.api.BrowserMode
@@ -138,6 +144,15 @@ class TabSwitcherActivity :
     CoroutineScope {
     override val coroutineContext: CoroutineContext
         get() = SupervisorJob() + dispatchers.main()
+
+    @Inject
+    lateinit var paymentRequestSites: PaymentRequestSites
+
+    @Inject
+    lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     @Inject
     lateinit var dispatchers: DispatcherProvider
@@ -455,7 +470,7 @@ class TabSwitcherActivity :
                     }
 
                     override fun onNewTabButtonClicked() {
-                        viewModel.onNewTabRequested(newTabRequestId = newTabTransition.onNewTabTap())
+                        onNewTabRequested(fromOverflowMenu = false)
                     }
 
                     override fun onFireButtonClicked() {
@@ -517,6 +532,10 @@ class TabSwitcherActivity :
                 onTabMoved = this::onTabMoved,
                 onTabDraggingStarted = this::onTabDraggingStarted,
                 onTabDraggingFinished = this::onTabDraggingFinished,
+                canReorder = { from, to -> sectionOf(from) != null && sectionOf(from) == sectionOf(to) },
+                canDropOnto = this::canDropTabOnto,
+                onTabDroppedOnTab = this::onTabDroppedOnTab,
+                onSandboxDragChanged = { dragging -> viewModel.onSandboxDragChanged(dragging) },
             )
 
         tabTouchHelper.isSwipeAllowed = { position ->
@@ -525,6 +544,7 @@ class TabSwitcherActivity :
 
         val swipeListener = ItemTouchHelper(tabTouchHelper)
         swipeListener.attachToRecyclerView(tabsRecycler)
+        itemTouchHelper = swipeListener
 
         tabItemDecorator = TabItemDecorator(context = this)
         tabsRecycler.addItemDecoration(tabItemDecorator)
@@ -845,7 +865,7 @@ class TabSwitcherActivity :
                 object : SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int =
                         if (tabsAdapter.getTabSwitcherItem(position).let {
-                                it is TrackersAnimationInfoPanel
+                                it is TrackersAnimationInfoPanel || it is TabSwitcherItem.SandboxHeader
                             }
                         ) {
                             columnCount
@@ -1072,6 +1092,14 @@ class TabSwitcherActivity :
         }
         popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.closeOtherTabsMenuItem)) { viewModel.onCloseOtherTabsRequested() }
         popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.closeAllTabsMenuItem)) { viewModel.onCloseAllTabsRequested() }
+        // The same app-wide destinations the browser's menu has, so they can be reached without opening a page first.
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.downloadsMenuItem)) {
+            globalActivityStarter.start(this, DownloadsScreenNoParams)
+        }
+
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.settingsMenuItem)) {
+            globalActivityStarter.start(this, SettingsScreenNoParams)
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -1115,11 +1143,54 @@ class TabSwitcherActivity :
     }
 
     override fun onNewTabRequested(fromOverflowMenu: Boolean) {
+        openNewTab(fromOverflowMenu, sandbox = null)
+    }
+
+    override fun onTabMoreRequested(tab: TabSwitcherItem.Tab, anchor: View) {
+        val menu = TabMenu(anchor)
+        if (!tab.isNewTabPage) menu.addPin(tabsAdapter.isPinned(tab.id)) { viewModel.onTabPinToggled(tab.id) }
+        menu.addSandbox(tabSandboxes, tab, this::onSandboxNewTabRequested)
+        menu.addPayments(paymentRequestSites, tab.tabEntity.url)
+        menu.addClose { viewModel.onTabCloseInNormalModeRequested(tab) }
+        menu.show()
+    }
+
+    override fun onSandboxNewTabRequested(sandbox: SharedSandbox) {
+        openNewTab(fromOverflowMenu = false, sandbox = sandbox)
+    }
+
+    override fun onSandboxRenamed(sandbox: SharedSandbox, name: String) {
+        tabSandboxes.rename(sandbox, name)
+    }
+
+    private val sandboxActions by lazy { SandboxTabViewActions(this, tabSandboxes, fireproofWebsiteRepository, dispatchers, this) }
+
+    override fun onSandboxDeleteRequested(sandbox: SharedSandbox) = sandboxActions.confirmDelete(sandbox)
+
+    override fun onTabDroppedOnTab(from: Int, onto: Int) =
+        sandboxActions.confirmJoin(tabsAdapter.getTabSwitcherItem(from), tabsAdapter.getTabSwitcherItem(onto))
+
+    private fun canDropTabOnto(from: Int, onto: Int): Boolean =
+        viewModel.currentMode.value == BrowserMode.REGULAR &&
+            sandboxActions.canJoin(tabsAdapter.getTabSwitcherItem(from), tabsAdapter.getTabSwitcherItem(onto))
+
+    private fun sectionOf(position: Int): String? = sandboxActions.sectionOf(tabsAdapter.getTabSwitcherItem(position))
+
+    private var itemTouchHelper: ItemTouchHelper? = null
+
+    override fun onSandboxCollapseToggled(sandbox: SharedSandbox) = sandboxActions.toggleCollapsed(sandbox)
+
+    override fun onSandboxDragHandleTouched(holder: RecyclerView.ViewHolder) {
+        itemTouchHelper?.startDrag(holder)
+    }
+
+    private fun openNewTab(fromOverflowMenu: Boolean, sandbox: SharedSandbox?) {
         val newTabRequestId = newTabTransition.onNewTabTap()
         // clear observers early to stop view updates
         removeObservers()
 
-        viewModel.onNewTabRequested(fromOverflowMenu, newTabRequestId)
+        sandbox?.let { tabSandboxes.openNextTabIn(it) }
+        viewModel.onNewTabRequested(fromOverflowMenu, newTabRequestId, alwaysCreate = sandbox != null)
     }
 
     override fun onTabSelected(tabId: String) {
@@ -1144,6 +1215,7 @@ class TabSwitcherActivity :
                 }
                 is TrackersAnimationInfoPanel -> Unit
                 is SelectableTab -> Unit
+                is TabSwitcherItem.SandboxHeader -> Unit
             }
         }
     }
@@ -1152,15 +1224,17 @@ class TabSwitcherActivity :
         from: Int,
         to: Int,
     ) {
-        val canSwapFromIndex = viewModel.tabSwitcherItems.indexOfFirst { it is TabSwitcherItem.Tab }.coerceAtLeast(0)
-        val tabSwitcherItemCount = viewModel.tabSwitcherItems.size
-
-        val canSwap = from in canSwapFromIndex..<tabSwitcherItemCount && to in canSwapFromIndex..<tabSwitcherItemCount
-        if (canSwap) {
+        val movedSandbox = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.SandboxHeader
+        val targetSandbox = tabsAdapter.getTabSwitcherItem(to) as? TabSwitcherItem.SandboxHeader
+        if (movedSandbox != null && targetSandbox != null) {
             tabsAdapter.onTabMoved(from, to)
-            // Adjust indices to account for any leading non-Tab header items (e.g. TrackerAnimationInfoPanel)
-            viewModel.onTabMoved(from - canSwapFromIndex, to - canSwapFromIndex)
+            tabSandboxes.swapOrder(movedSandbox.sandbox, targetSandbox.sandbox)
+            return
         }
+        val moved = tabsAdapter.getTabSwitcherItem(from) as? TabSwitcherItem.Tab ?: return
+        val target = tabsAdapter.getTabSwitcherItem(to) as? TabSwitcherItem.Tab ?: return
+        tabsAdapter.onTabMoved(from, to)
+        viewModel.onTabMoved(moved.id, target.id)
     }
 
     private fun onTabDraggingStarted() {
@@ -1175,6 +1249,7 @@ class TabSwitcherActivity :
 
     private fun onTabDraggingFinished() {
         tabsAdapter.onDraggingFinished()
+        viewModel.onTabDraggingFinished()
 
         tabsRecycler.addItemDecoration(tabItemDecorator)
     }

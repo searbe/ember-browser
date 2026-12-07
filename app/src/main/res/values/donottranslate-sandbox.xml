@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~ Copyright (c) 2022 DuckDuckGo
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<resources>
+    <string name="sandboxMenuAdd" instruction="Menu item that puts the current tab in a new sandbox, a group of tabs that share cookies and storage">Add Tab to Sandbox</string>
+    <string name="sandboxMenuRemove" instruction="Menu item that takes the current tab out of its sandbox. The tab reloads with empty storage">Remove Tab from Sandbox</string>
+    <string name="sandboxButtonContentDescription" instruction="Accessibility label of the address bar button shown while a tab is in a sandbox">This tab is in a sandbox</string>
+    <string name="sandboxNewTabInSandbox" instruction="Menu item that opens a new tab in the sandbox the current tab is in. The placeholder is the sandbox's name">New Tab in %1$s</string>
+    <string name="sandboxSharedMessage" instruction="Message shown after a sandbox is made from a tab. The placeholder is the sandbox's name">This tab is now in the sandbox %1$s. Drag other tabs onto it in the tab view to add them.</string>
+    <string name="sandboxRemovedMessage" instruction="Message shown after a tab is taken out of a sandbox">This tab has its own empty storage again.</string>
+    <string name="sandboxHeaderNewTab" instruction="Accessibility label of the plus button beside a sandbox in the tab view. The placeholder is the sandbox's name">New tab in %1$s</string>
+    <string name="sandboxHeaderDelete" instruction="Accessibility label of the button that deletes a sandbox in the tab view. The placeholder is the sandbox's name">Delete %1$s</string>
+    <string name="sandboxHeaderCollapse" instruction="Accessibility label of the button that hides a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Hide tabs in %1$s</string>
+    <string name="sandboxHeaderExpand" instruction="Accessibility label of the button that shows a sandbox's tabs in the tab view. The placeholder is the sandbox's name">Show tabs in %1$s</string>
+    <string name="sandboxHeaderMove" instruction="Accessibility label of the handle used to drag a sandbox to another place in the tab view. The placeholder is the sandbox's name">Move %1$s</string>
+    <string name="sandboxHeaderRename" instruction="Accessibility label of the pencil button that starts renaming a sandbox in the tab view. The placeholder is the sandbox's name">Rename %1$s</string>
+    <string name="sandboxHeaderName" instruction="Accessibility label of the editable name of a sandbox in the tab view">Sandbox name</string>
+    <string name="sandboxDeleteDialogTitle" instruction="Title of the dialog confirming that a sandbox should be deleted. The placeholder is the sandbox's name">Delete %1$s?</string>
+    <string name="sandboxDeleteDialogMessage" instruction="Explains what deleting a sandbox does">Its cookies and storage are deleted, so sites in it are signed out. Its tabs stay open and reload with empty storage.</string>
+    <string name="sandboxDeleteFireproofedDialogMessage" instruction="Explains what deleting the sandbox of a fireproofed site does">The site is no longer fireproofed. Its cookies and storage are deleted, so you are signed out of it. Its tabs stay open and reload with empty storage.</string>
+    <string name="sandboxDeleteDialogConfirm" instruction="Button that confirms deleting a sandbox">Delete</string>
+    <string name="sandboxJoinDialogTitle" instruction="Title of the dialog shown when a tab is dropped onto a tab that is in a sandbox. The placeholder is the sandbox's name">Add tab to %1$s?</string>
+    <string name="sandboxJoinDialogMessage" instruction="Warns what happens to a tab that is added to a sandbox">The tab reloads with the sandbox\'s cookies and storage. What it stored on its own is deleted, and its back history is lost.</string>
+    <string name="sandboxCreateDialogTitle" instruction="Title of the dialog shown when a tab is dropped onto a tab that is not in a sandbox">Put both tabs in a new sandbox?</string>
+    <string name="sandboxCreateDialogMessage" instruction="Warns what happens when two tabs are put in a new sandbox. The placeholder is the new sandbox's name">The tab you dropped onto keeps its storage, which becomes the sandbox %1$s. The tab you dragged reloads with that storage and loses its own.</string>
+    <string name="sandboxJoinDialogConfirm" instruction="Button that confirms adding a tab to a sandbox">Add</string>
+</resources>

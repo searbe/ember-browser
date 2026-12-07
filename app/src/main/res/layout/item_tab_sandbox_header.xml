@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~ Copyright (c) 2022 DuckDuckGo
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/keyline_4"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/keyline_0"
+    android:paddingEnd="@dimen/keyline_0">
+
+    <ImageView
+        android:id="@+id/sandboxCollapse"
+        android:layout_width="40dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_chevron_down_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+
+    <ImageView
+        android:id="@+id/sandboxIcon"
+        android:layout_width="40dp"
+        android:layout_height="48dp"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_sandbox_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+
+    <EditText
+        android:id="@+id/sandboxName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/keyline_1"
+        android:layout_weight="1"
+        android:background="@null"
+        android:hint="@string/sandboxHeaderName"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no"
+        android:inputType="textCapWords|textNoSuggestions"
+        android:maxLines="1"
+        android:minHeight="48dp"
+        android:textColor="?attr/daxColorPrimaryText"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        tools:ignore="DenyListedApi"
+        tools:text="Amazon 1" />
+
+    <ImageView
+        android:id="@+id/sandboxRename"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_edit_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+
+    <TextView
+        android:id="@+id/sandboxTabCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/keyline_2"
+        android:paddingEnd="@dimen/keyline_2"
+        android:textColor="?attr/daxColorSecondaryText"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:ignore="DenyListedApi"
+        tools:text="3" />
+
+    <ImageView
+        android:id="@+id/sandboxDelete"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_trash_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+
+    <ImageView
+        android:id="@+id/sandboxNewTab"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_add_24"
+        app:tint="?attr/daxColorPrimaryIcon" />
+</LinearLayout>

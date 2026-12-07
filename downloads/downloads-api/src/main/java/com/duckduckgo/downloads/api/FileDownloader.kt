@@ -45,5 +45,6 @@ interface FileDownloader {
          * Name of the WebView profile whose cookies the download uses, for a tab with a profile of its own.
          * Null uses the cookies of [browserMode].
          */
+        val cookieProfile: String? = null,
     ) : Serializable
 }

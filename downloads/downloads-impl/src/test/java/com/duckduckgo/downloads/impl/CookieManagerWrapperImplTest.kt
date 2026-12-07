@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -44,6 +45,7 @@ class CookieManagerWrapperImplTest {
         override fun forMode(mode: BrowserMode): CookieManager? =
             if (Thread.currentThread().name.contains("cmw-test-main")) mockCookieManager else null
 
+        override fun forProfile(profileName: String): CookieManager? = null
     }
 
     private val dispatchers = object : DispatcherProvider {
@@ -72,13 +74,28 @@ class CookieManagerWrapperImplTest {
     @Test
     fun whenDownloadBelongsToAProfileThenOnlyThatProfilesCookiesAreUsed() {
         val profileCookies: CookieManager = mock()
+        whenever(profileCookies.getCookie(URL)).thenReturn("sandbox=1")
         val provider = object : CookieManagerProvider {
             override fun forMode(mode: BrowserMode): CookieManager? = mockCookieManager
+
+            override fun forProfile(profileName: String): CookieManager? = if (profileName == "sandbox-a") profileCookies else null
+        }
+        val wrapper = CookieManagerWrapperImpl(provider, dispatchers)
+
+        assertEquals("sandbox=1", wrapper.getCookie(URL, BrowserMode.REGULAR, "sandbox-a"))
+    }
 
     @Test
     fun whenTheProfileIsGoneThenNoCookiesAreUsedRatherThanTheSharedOnes() {
         val provider = object : CookieManagerProvider {
             override fun forMode(mode: BrowserMode): CookieManager? = mockCookieManager
+
+            override fun forProfile(profileName: String): CookieManager? = null
+        }
+        val wrapper = CookieManagerWrapperImpl(provider, dispatchers)
+
+        assertNull(wrapper.getCookie(URL, BrowserMode.REGULAR, "sandbox-gone"))
+    }
 
     companion object {
         private const val URL = "https://example.com/file.txt"

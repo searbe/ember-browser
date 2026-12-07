@@ -67,6 +67,7 @@ class UrlFileDownloader @Inject constructor(
             mimeType = pendingFileDownload.mimeType,
             userAgent = pendingFileDownload.userAgent,
             browserMode = pendingFileDownload.browserMode.name,
+            cookieProfile = pendingFileDownload.cookieProfile,
         )
 
         if (!urlFileDownloadCallManager.tryClaim(downloadId)) return
@@ -121,7 +122,7 @@ class UrlFileDownloader @Inject constructor(
         val fileName = item.fileName
         val file = File(item.filePath)
         val browserMode = item.browserMode?.let { name -> BrowserMode.entries.firstOrNull { it.name == name } } ?: BrowserMode.REGULAR
-        val cookie = cookieManagerWrapper.getCookie(url, browserMode).handleNull()
+        val cookie = cookieManagerWrapper.getCookie(url, browserMode, item.cookieProfile).handleNull()
         val userAgent = item.userAgent?.takeIfValidHeaderValue()
 
         val call = if (offset > 0) {

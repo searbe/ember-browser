@@ -56,6 +56,8 @@ interface OmnibarView {
     )
     fun setMenuHighlighted(highlighted: Boolean)
     fun setPaymentRequestState(state: PaymentRequestState)
+    fun setTabSandboxed(sandboxed: Boolean)
+
     fun show()
     fun gone()
 }

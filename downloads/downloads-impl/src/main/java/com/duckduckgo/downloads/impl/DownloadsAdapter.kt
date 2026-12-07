@@ -146,7 +146,7 @@ class DownloadsAdapter @Inject constructor(
             twoListItem.setLeadingIconResource(if (item.selected) CommonR.drawable.ic_check_blue_round_24 else item.downloadItem.typeIcon())
             twoListItem.setClickListener { listener.onItemClicked(item.downloadItem) }
             twoListItem.setLongClickListener { listener.onItemLongClicked(item.downloadItem) }
-            twoListItem.setLeadingIconResource(R.drawable.ic_document_24)
+            twoListItem.setTrailingIconResource(CommonR.drawable.ic_more_24)
             twoListItem.setTrailingIconClickListener { view ->
                 showPopupMenu(view, item)
             }

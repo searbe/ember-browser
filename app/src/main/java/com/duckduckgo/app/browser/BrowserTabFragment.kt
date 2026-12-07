@@ -192,6 +192,10 @@ import com.duckduckgo.app.browser.print.CachedPdfPrintDocumentAdapter
 import com.duckduckgo.app.browser.print.PrintDocumentAdapterFactory
 import com.duckduckgo.app.browser.print.PrintInjector
 import com.duckduckgo.app.browser.progressbar.MainFrameCommitNavigationClient
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
+import com.duckduckgo.app.browser.sandbox.leavesFireproofedSandbox
+import com.duckduckgo.app.browser.sandbox.showSandboxDropDown
+import com.duckduckgo.app.browser.sandbox.siteSandboxToSwitchTo
 import com.duckduckgo.app.browser.shortcut.ShortcutBuilder
 import com.duckduckgo.app.browser.suggestredirect.RedirectSuggestion
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewGenerator
@@ -232,6 +236,7 @@ import com.duckduckgo.app.cta.ui.PrivacyProSkippedOnboardingBottomSheetDialog
 import com.duckduckgo.app.cta.ui.SubscriptionPromoModalCta
 import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteEntity
+import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.fire.fireproofwebsite.data.website
 import com.duckduckgo.app.generalsettings.showonapplaunch.ShowOnAppLaunchScreenNoParams
 import com.duckduckgo.app.global.model.PrivacyShield.UNKNOWN
@@ -335,6 +340,7 @@ import com.duckduckgo.common.utils.edgetoedge.EdgeToEdgeHandler
 import com.duckduckgo.common.utils.extensions.hideKeyboard
 import com.duckduckgo.common.utils.extensions.html
 import com.duckduckgo.common.utils.extensions.showKeyboard
+import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.common.utils.extensions.websiteFromGeoLocationsApiOrigin
 import com.duckduckgo.common.utils.keyboardVisibilityFlow
 import com.duckduckgo.common.utils.playstore.PlayStoreUtils
@@ -819,6 +825,12 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var tabUserAgents: TabUserAgents
+
+    @Inject
+    lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     private lateinit var omnibar: Omnibar
 
@@ -1824,6 +1836,11 @@ class BrowserTabFragment :
         )
         logcat { "BrowserMenu: viewMode ${omnibar.viewMode} render browseMenuState $browseMenuState" }
         bottomSheetMenu?.render(viewState = browseMenuState)
+        bottomSheetMenu?.sandboxMenuItem?.let { item ->
+            val sandboxed = tabSandboxes.sharedSandboxOf(tabId) != null
+            item.isVisible = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen && tabSandboxes.isSupported()
+            item.label(getString(if (sandboxed) R.string.sandboxMenuRemove else R.string.sandboxMenuAdd))
+        }
     }
 
     private fun launchBrowserMenu(addExtraDelay: Boolean = false) {
@@ -1921,6 +1938,9 @@ class BrowserTabFragment :
                 showUserAgentDialog()
             }
 
+            onMenuItemClicked(sandboxMenuItem) {
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) addTabToNewSandbox() else removeTabFromSandbox()
+            }
             onMenuItemClicked(defaultBrowserMenuItem) {
                 viewModel.onSetDefaultBrowserSelected()
             }
@@ -2148,6 +2168,7 @@ class BrowserTabFragment :
     override fun onStart() {
         super.onStart()
         if (fragmentIsVisible()) webViewClient.onTabForegrounded()
+        if (fragmentIsVisible()) rebindIfStorageChanged()
     }
 
     override fun onResume() {
@@ -2762,6 +2783,77 @@ class BrowserTabFragment :
         viewModel.onUserSubmittedQuery(query)
     }
 
+    /**
+     * The storage this tab's WebView must use. Every regular tab gets storage of its own unless it was opened
+     * as a pop-up or belongs to a shared sandbox. That includes custom tabs, whose storage is deleted when they
+     * close. Fire tabs are left alone.
+     */
+    private var boundSandbox: String? = null
+
+    /**
+     * The tab view can move a tab to other storage while this fragment keeps its WebView. A WebView cannot change
+     * storage, so the tab gets a new one the next time it is shown.
+     */
+    private fun rebindIfStorageChanged() {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen || webView == null || !tabSandboxes.isSupported()) return
+        if (tabSandboxes.sandboxOf(tabId) != boundSandbox) reloadInNewWebView()
+    }
+
+    private fun tabSandbox(): String? {
+        if (browserMode != BrowserMode.REGULAR) return null
+        if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
+        return tabSandboxes.assign(tabId)
+    }
+
+    private val keepsOwnStorage get() = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen
+
+    private fun siteSandboxToSwitchTo(url: String) = if (keepsOwnStorage) tabSandboxes.siteSandboxToSwitchTo(tabId, url) else null
+
+    private fun leavesFireproofedSandbox(url: String) = keepsOwnStorage && tabSandboxes.leavesFireproofedSandbox(tabId, url)
+
+    private fun addTabToNewSandbox() {
+        val sandbox = tabSandboxes.share(tabId, tabSandboxes.nextNameFor(webView?.url)) ?: return
+        omnibar.setTabSandboxed(true)
+        showSandboxMessage(getString(R.string.sandboxSharedMessage, sandbox.name))
+    }
+
+    private fun removeTabFromSandbox() {
+        tabSandboxes.makePrivate(tabId)
+        reloadInNewWebView()
+        showSandboxMessage(getString(R.string.sandboxRemovedMessage))
+    }
+
+    /** @param newTabOnly true when the user asked for a new tab, so only the two kinds of new tab are offered */
+    private fun showSandboxDropDown(newTabOnly: Boolean = false) {
+        val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return
+        val anchor = binding.rootView.findViewById<View>(R.id.sandboxButton)?.takeIf { it.isShown } ?: binding.rootView
+        showSandboxDropDown(
+            anchor,
+            sandbox,
+            onNewTabInSandbox = { tabSandboxes.openNextTabIn(sandbox).also { launchNewTab() } },
+            onNewTab = { launchNewTab() }.takeIf { newTabOnly },
+            onRemove = { removeTabFromSandbox() }.takeUnless { newTabOnly },
+        )
+    }
+
+    private fun launchNewTab() {
+        browserActivity?.launchNewTab(animated = true)
+    }
+
+    private fun showSandboxMessage(message: String) {
+        binding.rootView.makeSnackbarWithNoBottomInset(message, Snackbar.LENGTH_LONG).show()
+    }
+
+    /**
+     * A WebView's storage profile is fixed when it is created, so moving the tab in or out of a sandbox means a
+     * new WebView. The page is loaded again; the tab's back and forward history does not carry over.
+     */
+    private fun reloadInNewWebView() {
+        val url = webView?.url
+        resetWebView()
+        if (!url.isNullOrBlank() && url != "about:blank") navigate(url, emptyMap())
+    }
+
     private fun tabUserAgentOverride(): String? =
         tabUserAgents.overrideFor(tabId)?.userAgentString(WebSettings.getDefaultUserAgent(requireContext()))
 
@@ -2788,6 +2880,17 @@ class BrowserTabFragment :
         url: String,
         headers: Map<String, String>,
     ) {
+        val siteSandbox = siteSandboxToSwitchTo(url)
+        if (siteSandbox != null) {
+            tabSandboxes.join(tabId, siteSandbox)
+            resetWebView()
+            tabSandboxes.cleanUp()
+        } else if (leavesFireproofedSandbox(url)) {
+            // An address typed in a fireproofed site's tab replaces the page, so the tab leaves the sandbox with it.
+            tabSandboxes.makePrivate(tabId)
+            resetWebView()
+        }
+
         webView?.let { paymentRequestController.onMainFrameNavigation(it, url) }
         clientBrandHintProvider.setOn(webView?.safeSettings, url)
         hideKeyboard()
@@ -2935,7 +3038,13 @@ class BrowserTabFragment :
             }
 
             is Command.LaunchNewTab -> {
-                browserActivity?.launchNewTab(animated = true)
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) {
+                    browserActivity?.launchNewTab(
+                        animated = true,
+                    )
+                } else {
+                    showSandboxDropDown(newTabOnly = true)
+                }
             }
 
             is Command.NavigateBackInCustomTab -> {
@@ -4289,6 +4398,10 @@ class BrowserTabFragment :
                     onOmnibarPaymentRequestPressed()
                 }
 
+                override fun onSandboxPressed() {
+                    showSandboxDropDown()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4464,10 +4577,17 @@ class BrowserTabFragment :
                     true,
                 ).findViewById<DuckDuckGoWebView>(R.id.browserWebView)
 
+        // Before any profile is loaded: a sandbox left behind by a closed tab can only be removed while unloaded.
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
+
         webView?.let {
-            val bindResult = webViewModeInitializer.bind(it, browserMode)
+            val sandbox = tabSandbox()
+            val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
+            omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+            boundSandbox = sandbox
             if (bindResult.isFailure) {
-                if (browserMode != BrowserMode.REGULAR) {
+                // A tab that was promised storage of its own must not quietly fall back to the shared one.
+                if (browserMode != BrowserMode.REGULAR || sandbox != null) {
                     bindResult.exceptionOrNull()?.message?.let { message ->
                         logcat(ERROR) { message }
                     }
@@ -4805,6 +4925,20 @@ class BrowserTabFragment :
 
     private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
         webViewClient.paymentRequests = paymentRequestController
+
+        webViewClient.siteSandboxSwitch = { uri ->
+            val url = uri.toString()
+            when {
+                leavesFireproofedSandbox(url) -> true.also { browserActivity?.openInNewTab(url, sourceTabId = null, animated = true) }
+                siteSandboxToSwitchTo(url) != null -> true.also { webView?.post { navigate(url, emptyMap()) } }
+                else -> false
+            }
+        }
+        if (browserMode == BrowserMode.REGULAR) {
+            fireproofWebsiteRepository.getFireproofWebsites().observe(viewLifecycleOwner) { fireproofed ->
+                tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch(dispatchers.main()) {
             paymentRequestController.attach(webView)
@@ -5287,6 +5421,11 @@ class BrowserTabFragment :
     }
 
     private fun fireproofWebsiteConfirmation(entity: FireproofWebsiteEntity) {
+        val site = entity.domain.toTldPlusOneOrSelf()
+        if (browserMode == BrowserMode.REGULAR && webView?.url?.toUri()?.host?.toTldPlusOneOrSelf() == site) {
+            tabSandboxes.adoptTabForSite(tabId, site)
+            omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+        }
         binding.rootView
             .makeSnackbarWithNoBottomInset(
                 HtmlCompat.fromHtml(getString(R.string.fireproofWebsiteSnackbarConfirmation, entity.website()), FROM_HTML_MODE_LEGACY),
@@ -5500,6 +5639,7 @@ class BrowserTabFragment :
         if (!isAdded) return
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
+        rebindIfStorageChanged()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled
         // away on a previous visit isn't left as an icons-only strip.
@@ -5584,6 +5724,9 @@ class BrowserTabFragment :
         privacyProSkippedOnboardingBottomSheet?.dismiss()
         browserAutofill.removeJsInterface()
         destroyWebView()
+        // A custom tab is not in the tab list, so nothing else says when it has closed. Its storage goes with it.
+        if (tabDisplayedInCustomTabScreen) tabSandboxes.leave(tabId)
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
         webViewClient.destroy()
         super.onDestroy()
     }
@@ -5618,6 +5761,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {
@@ -5637,6 +5781,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {

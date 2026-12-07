@@ -548,7 +548,7 @@ class UrlFileDownloaderTest {
     }
 
     private class FakeCookieManagerWrapper(private val cookie: String? = null) : CookieManagerWrapper {
-        override fun getCookie(url: String, browserMode: BrowserMode): String? {
+        override fun getCookie(url: String, browserMode: BrowserMode, cookieProfile: String?): String? {
             return cookie
         }
     }

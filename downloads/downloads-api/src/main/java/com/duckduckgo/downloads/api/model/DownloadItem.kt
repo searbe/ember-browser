@@ -31,6 +31,7 @@ data class DownloadItem(
     val mimeType: String? = null,
     val userAgent: String? = null,
     val browserMode: String? = null,
+    val cookieProfile: String? = null,
     /** ETag or Last-Modified of the first response, sent as If-Range so a resumed download never mixes two versions of a file. */
     val resumeValidator: String? = null,
     /** Failed attempts in a row since the download last got further than it had before. */

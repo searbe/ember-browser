@@ -274,6 +274,7 @@ class TabSwitcherViewModelTest {
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
             pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
+            tabSandboxes = com.duckduckgo.app.browser.sandbox.NoTabSandboxes,
         )
     }
 
@@ -2590,6 +2591,7 @@ class TabSwitcherViewModelTest {
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
             pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
+            tabSandboxes = com.duckduckgo.app.browser.sandbox.NoTabSandboxes,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             isolatedViewModel.viewState.collect()
@@ -2639,6 +2641,7 @@ class TabSwitcherViewModelTest {
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
             pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
+            tabSandboxes = com.duckduckgo.app.browser.sandbox.NoTabSandboxes,
         )
 
         assertFalse(isolatedViewModel.viewState.value.isBrowserModeToggleVisible)
@@ -2717,6 +2720,7 @@ class TabSwitcherViewModelTest {
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
             pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
+            tabSandboxes = com.duckduckgo.app.browser.sandbox.NoTabSandboxes,
         )
 
         isolatedViewModel.onBrowserModeToggled(BrowserMode.FIRE, BrowserModeSwitchSource.TAB_SWITCHER_TOGGLE)

@@ -346,6 +346,8 @@ class OmnibarLayout @JvmOverloads constructor(
     private val paymentRequestButton: ImageView by lazy { findViewById(R.id.paymentRequestButton) }
     private var paymentRequestState = PaymentRequestState.HIDDEN
     private var paymentRequestButtonAllowed = false
+    private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
+    private var tabSandboxed = false
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -539,6 +541,10 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         paymentRequestButton.setOnClickListener {
             omnibarItemPressedListener?.onPaymentRequestPressed()
+        }
+
+        sandboxButton.setOnClickListener {
+            omnibarItemPressedListener?.onSandboxPressed()
         }
 
         duckAIHeader.setOnClickListener {
@@ -774,6 +780,15 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
     }
 
+    override fun setTabSandboxed(sandboxed: Boolean) {
+        tabSandboxed = sandboxed
+        renderSandboxButton()
+    }
+
+    private fun renderSandboxButton() {
+        sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
+    }
+
     private fun renderPaymentRequestButton() {
         val enabled = paymentRequestState == PaymentRequestState.ENABLED
         paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
@@ -818,6 +833,7 @@ class OmnibarLayout @JvmOverloads constructor(
             viewState.leadingIconState == OmnibarLayoutViewModel.LeadingIconState.Globe
         paymentRequestButtonAllowed = viewState.viewMode is ViewMode.Browser && !viewState.showFindInPage && showsPageAddress
         renderPaymentRequestButton()
+        renderSandboxButton()
         tabsMenu.isVisible = newTransitionState.showTabsMenu
         // The fire/+ slot is shared: in a Duck.ai chat the + icon takes over from fire as the
         // leading action, but only when the native chat input is enabled. Users with the

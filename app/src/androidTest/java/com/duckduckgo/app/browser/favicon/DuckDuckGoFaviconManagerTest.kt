@@ -77,7 +77,7 @@ class DuckDuckGoFaviconManagerTest {
         testee = DuckDuckGoFaviconManager(
             faviconPersister = mockFaviconPersister,
             savedSitesDao = mockSavedSitesDao,
-            fireproofWebsiteRepository = FireproofWebsiteRepositoryImpl(mockFireproofWebsiteDao, coroutineRule.testDispatcherProvider, mock()),
+            fireproofWebsiteRepository = FireproofWebsiteRepositoryImpl(
                 mockFireproofWebsiteDao,
                 coroutineRule.testDispatcherProvider,
                 mock(),

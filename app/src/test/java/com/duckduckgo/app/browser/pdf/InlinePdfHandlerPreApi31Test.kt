@@ -47,6 +47,8 @@ class InlinePdfHandlerPreApi31Test {
 
     private val cookieManagerProvider = object : CookieManagerProvider {
         override fun forMode(mode: BrowserMode): CookieManager? = null
+
+        override fun forProfile(profileName: String): CookieManager? = null
     }
 
     @Before

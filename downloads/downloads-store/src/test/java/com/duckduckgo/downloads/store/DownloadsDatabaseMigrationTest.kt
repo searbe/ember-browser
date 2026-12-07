@@ -103,6 +103,7 @@ class DownloadsDatabaseMigrationTest {
         assertEquals(0, download.retryCount)
         assertEquals(0L, download.firstFailureAt)
         assertEquals(0L, download.retryHighWaterBytes)
+        assertNull(download.cookieProfile)
     }
 
     companion object {

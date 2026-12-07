@@ -47,7 +47,7 @@ interface DownloadsDao {
     suspend fun updateResumeInfo(downloadId: Long, totalBytes: Long, resumeValidator: String?)
 
     @Query(
-        """update downloads set url = null, userAgent = null, resumeValidator = null, browserMode = null,
+        """update downloads set url = null, userAgent = null, resumeValidator = null, browserMode = null, cookieProfile = null,
         retryCount = 0, firstFailureAt = 0, retryHighWaterBytes = 0 where downloadId = :downloadId""",
     )
     suspend fun clearResumeData(downloadId: Long)

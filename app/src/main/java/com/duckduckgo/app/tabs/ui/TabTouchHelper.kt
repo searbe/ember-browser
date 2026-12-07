@@ -39,6 +39,10 @@ class TabTouchHelper(
     private val onTabMoved: (Int, Int) -> Unit,
     private val onTabDraggingStarted: () -> Unit,
     private val onTabDraggingFinished: () -> Unit,
+    private val canReorder: (Int, Int) -> Boolean = { _, _ -> true },
+    private val canDropOnto: (Int, Int) -> Boolean = { _, _ -> false },
+    private val onTabDroppedOnTab: (Int, Int) -> Unit = { _, _ -> },
+    private val onSandboxDragChanged: (Boolean) -> Unit = {},
 ) : ItemTouchHelper.SimpleCallback(
     /* dragDirs = */
     ItemTouchHelper.START or ItemTouchHelper.END or ItemTouchHelper.UP or ItemTouchHelper.DOWN,
@@ -71,6 +75,39 @@ class TabTouchHelper(
         super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
     }
 
+    private var draggingSandbox = false
+
+    // The tab the dragged one is held over the middle of. Letting go there joins the two instead of reordering.
+    private var joinTarget: ViewHolder? = null
+
+    /**
+     * Dragging a tab over the middle of another one aims at it; over its edges it changes places with it as
+     * before. Tabs only change places within their own section.
+     */
+    override fun chooseDropTarget(selected: ViewHolder, dropTargets: MutableList<ViewHolder>, curX: Int, curY: Int): ViewHolder? {
+        val from = selected.bindingAdapterPosition
+        val centerX = curX + selected.itemView.width / 2
+        val centerY = curY + selected.itemView.height / 2
+        val aimedAt = dropTargets.firstOrNull { target ->
+            val view = target.itemView
+            val insetX = view.width * EDGE_FRACTION
+            val insetY = view.height * EDGE_FRACTION
+            centerX > view.left + insetX && centerX < view.right - insetX && centerY > view.top + insetY && centerY < view.bottom - insetY &&
+                canDropOnto(from, target.bindingAdapterPosition)
+        }
+        setJoinTarget(aimedAt)
+        if (aimedAt != null) return null
+        val reorderTargets = dropTargets.filter { canReorder(from, it.bindingAdapterPosition) }.toMutableList()
+        return if (reorderTargets.isEmpty()) null else super.chooseDropTarget(selected, reorderTargets, curX, curY)
+    }
+
+    private fun setJoinTarget(target: ViewHolder?) {
+        if (joinTarget === target) return
+        joinTarget?.itemView?.animate()?.scaleX(SCALE_NORMAL)?.scaleY(SCALE_NORMAL)?.setDuration(ANIM_DURATION)?.start()
+        target?.itemView?.animate()?.scaleX(SCALE_JOIN_TARGET)?.scaleY(SCALE_JOIN_TARGET)?.setDuration(ANIM_DURATION)?.start()
+        joinTarget = target
+    }
+
     override fun onMove(recyclerView: RecyclerView, viewHolder: ViewHolder, target: ViewHolder): Boolean {
         val from = viewHolder.bindingAdapterPosition
         val to = target.bindingAdapterPosition
@@ -83,6 +120,11 @@ class TabTouchHelper(
      */
     override fun onSelectedChanged(viewHolder: ViewHolder?, actionState: Int) {
         super.onSelectedChanged(viewHolder, actionState)
+        if (actionState == ACTION_STATE_DRAG && viewHolder is TabSwitcherAdapter.TabSwitcherViewHolder.SandboxHeaderViewHolder) {
+            draggingSandbox = true
+            onSandboxDragChanged(true)
+            return
+        }
         if (actionState == ACTION_STATE_DRAG) {
             onTabDraggingStarted()
 
@@ -108,6 +150,19 @@ class TabTouchHelper(
     override fun clearView(recyclerView: RecyclerView, viewHolder: ViewHolder) {
         super.clearView(recyclerView, viewHolder)
 
+        if (draggingSandbox) {
+            draggingSandbox = false
+            onSandboxDragChanged(false)
+            return
+        }
+
+        joinTarget?.let { target ->
+            val from = viewHolder.bindingAdapterPosition
+            val onto = target.bindingAdapterPosition
+            setJoinTarget(null)
+            if (from != RecyclerView.NO_POSITION && onto != RecyclerView.NO_POSITION) onTabDroppedOnTab(from, onto)
+        }
+
         // Clear alpha, scale and elevation after drag/swipe
         (viewHolder.itemView as? CardView)?.also {
             AnimatorSet().apply {
@@ -131,6 +186,10 @@ class TabTouchHelper(
         recyclerView: RecyclerView,
         viewHolder: ViewHolder,
     ): Int {
+        if (viewHolder is TabSwitcherAdapter.TabSwitcherViewHolder.SandboxHeaderViewHolder) {
+            // A sandbox moves only from its handle, which starts the drag itself, and only up and down.
+            return if (mode is Mode.Selection) 0 else makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
+        }
         if (viewHolder.isTabAnimatedTabViewHolder() || mode is Mode.Selection) {
             return 0
         }
@@ -167,5 +226,9 @@ class TabTouchHelper(
 
         private const val SCALE_DRAG = 0.8f
         private const val SCALE_NORMAL = 1f
+        private const val SCALE_JOIN_TARGET = 1.06f
+
+        // The outer part of a tab, on each side, that still means "change places" and not "join".
+        private const val EDGE_FRACTION = 0.25f
     }
 }
