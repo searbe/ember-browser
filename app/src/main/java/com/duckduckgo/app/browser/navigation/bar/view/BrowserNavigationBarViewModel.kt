@@ -132,8 +132,9 @@ class BrowserNavigationBarViewModel @Inject constructor(
             NewTab -> {
                 _viewState.update {
                     it.copy(
-                        newTabButtonVisible = false,
-                        autofillButtonVisible = true,
+                        // The passwords shortcut used to take this place. Ember has no password manager of its own.
+                        newTabButtonVisible = true,
+                        autofillButtonVisible = false,
                         viewMode = viewMode,
                     )
                 }

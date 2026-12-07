@@ -847,7 +847,8 @@ class OmnibarLayout @JvmOverloads constructor(
                 showFireIcon = viewState.showFireIcon && !viewState.showFindInPage,
                 showBrowserMenu = viewState.showBrowserMenu && !viewState.showFindInPage,
                 showBrowserMenuHighlight = viewState.showBrowserMenuHighlight,
-                showChatMenu = viewState.showChatMenu,
+                // Ember keeps Duck.ai out of the address bar. It is opened from the browser menu.
+                showChatMenu = false,
                 showSpacer = viewState.showVoiceSearch,
                 showDuckSidebar = viewState.showDuckAISidebar,
                 showDuckAiBack = viewState.showDuckAiBack,
@@ -897,7 +898,7 @@ class OmnibarLayout @JvmOverloads constructor(
         browserMenuImageView.showBrowserMenuIcon(newTransitionState.showBrowserMenuHighlight)
         aiChatMenu?.isVisible = newTransitionState.showChatMenu
         applyAiChatMenuStyling(viewState.showContextualSheetIcon)
-        aiChatDivider.isVisible = viewState.showVoiceSearch && viewState.showChatMenu
+        aiChatDivider.isVisible = false
         duckAISidebar.isVisible = newTransitionState.showDuckSidebar
         duckAiBack.isVisible = newTransitionState.showDuckAiBack
 

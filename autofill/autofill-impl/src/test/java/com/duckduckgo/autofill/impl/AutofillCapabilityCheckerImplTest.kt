@@ -25,7 +25,6 @@ import com.duckduckgo.feature.toggles.api.FakeFeatureToggleFactory
 import com.duckduckgo.feature.toggles.api.Toggle.State
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,44 +55,18 @@ class AutofillCapabilityCheckerImplTest {
         assertAllSubFeaturesDisabled()
     }
 
-    /*
-        User has autofill enabled and top level feature enabled --- tests for the subfeatures
-     */
-
     @Test
-    fun whenUserHasAutofillEnabledThenCanInjectCredentialsDictatedByConfig() = runTest {
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canInjectCredentials = true)
-        assertTrue(testee.canInjectCredentialsToWebView(URL))
+    fun whenEverythingIsEnabledByConfigAndUserThenThePasswordManagerIsStillOff() = runTest {
+        setupConfig(
+            topLevelFeatureEnabled = true,
+            autofillEnabledByUser = true,
+            canInjectCredentials = true,
+            canSaveCredentials = true,
+            canGeneratePassword = true,
+            canAccessCredentialManagement = true,
+        )
 
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canInjectCredentials = false)
-        assertFalse(testee.canInjectCredentialsToWebView(URL))
-    }
-
-    @Test
-    fun whenUserHasAutofillEnabledThenCanSaveCredentialsDictatedByConfig() = runTest {
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canSaveCredentials = true)
-        assertTrue(testee.canSaveCredentialsFromWebView(URL))
-
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canSaveCredentials = false)
-        assertFalse(testee.canSaveCredentialsFromWebView(URL))
-    }
-
-    @Test
-    fun whenUserHasAutofillEnabledThenCanAccessCredentialManagementScreenDictatedByConfig() = runTest {
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canAccessCredentialManagement = true)
-        assertTrue(testee.canAccessCredentialManagementScreen())
-
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canAccessCredentialManagement = false)
-        assertFalse(testee.canAccessCredentialManagementScreen())
-    }
-
-    @Test
-    fun whenUserHasAutofillEnabledThenCanGeneratePasswordFromWebViewDictatedByConfig() = runTest {
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canGeneratePassword = true)
-        assertTrue(testee.canGeneratePasswordFromWebView(URL))
-
-        setupConfig(topLevelFeatureEnabled = true, autofillEnabledByUser = true, canGeneratePassword = false)
-        assertFalse(testee.canGeneratePasswordFromWebView(URL))
+        assertAllSubFeaturesDisabled()
     }
 
     /*
