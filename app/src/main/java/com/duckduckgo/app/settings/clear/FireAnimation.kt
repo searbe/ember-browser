@@ -18,6 +18,7 @@ package com.duckduckgo.app.settings.clear
 
 import androidx.annotation.StringRes
 import com.duckduckgo.app.browser.R
+import com.duckduckgo.app.settings.clear.FireAnimation.Ember
 import com.duckduckgo.app.settings.clear.FireAnimation.HeroAbstract
 import com.duckduckgo.app.settings.clear.FireAnimation.HeroFire
 import com.duckduckgo.app.settings.clear.FireAnimation.HeroWater
@@ -30,6 +31,12 @@ sealed class FireAnimation(
     val resId: Int,
     val nameResId: Int,
 ) : Serializable {
+    /**
+     * Drawn by a shader, in the colours of the app's logo. Its timing comes from the Inferno animation, which is
+     * also what plays where the shader is not supported.
+     */
+    data object Ember : FireAnimation(R.raw.inferno, R.string.settingsEmberAnimation)
+
     data object Inferno : FireAnimation(R.raw.inferno, R.string.settingsHeroFireAnimation)
 
     /**
@@ -42,13 +49,13 @@ sealed class FireAnimation(
     data object None : FireAnimation(-1, R.string.settingsNoneAnimation)
 }
 
-fun availableFireAnimations(): List<FireAnimation> = listOf(Inferno, HeroFire, HeroWater, HeroAbstract, None)
+fun availableFireAnimations(): List<FireAnimation> = listOf(Ember, Inferno, HeroFire, HeroWater, HeroAbstract, None)
 
 @StringRes
 fun FireAnimation.displayLabelResId(): Int = if (this == HeroFire) R.string.settingsHeroFireAnimationClassic else nameResId
 
 fun FireAnimation.getPixelValue() = when (this) {
-    Inferno -> Pixel.PixelValues.FIRE_ANIMATION_INFERNO_NEW
+    Ember, Inferno -> Pixel.PixelValues.FIRE_ANIMATION_INFERNO_NEW
     HeroFire -> Pixel.PixelValues.FIRE_ANIMATION_INFERNO
     HeroWater -> Pixel.PixelValues.FIRE_ANIMATION_WHIRLPOOL
     HeroAbstract -> Pixel.PixelValues.FIRE_ANIMATION_AIRSTREAM

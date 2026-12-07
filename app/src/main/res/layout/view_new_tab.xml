@@ -42,19 +42,34 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <com.airbnb.lottie.LottieAnimationView
-            android:id="@+id/ddgLogo"
+        <FrameLayout
+            android:id="@+id/logoContainer"
             android:layout_width="180dp"
             android:layout_height="180dp"
             android:layout_marginTop="@dimen/homeTabDdgLogoTopMargin"
             android:alpha="0"
-            android:contentDescription="@string/duckDuckGoLogoDescription"
             android:visibility="gone"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:lottie_autoPlay="false"
-            app:lottie_loop="false" />
+            app:layout_constraintEnd_toEndOf="parent">
+
+            <ImageView
+                android:id="@+id/emberLogo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/emberLogoDescription"
+                android:padding="12dp"
+                app:srcCompat="@drawable/logo_ember_full" />
+
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/ddgLogo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/duckDuckGoLogoDescription"
+                android:visibility="gone"
+                app:lottie_autoPlay="false"
+                app:lottie_loop="false" />
+        </FrameLayout>
 
         <com.duckduckgo.common.ui.view.MessageCta
             android:id="@+id/messageCta"
