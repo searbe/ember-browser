@@ -1,5 +1,5 @@
 <!--
-  ~ Copyright (c) 2025 DuckDuckGo
+  ~ Copyright (c) 2026 DuckDuckGo
   ~
   ~ Licensed under the Apache License, Version 2.0 (the "License");
   ~ you may not use this file except in compliance with the License.
@@ -13,13 +13,13 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
-
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-  <path
-      android:pathData="M12,6.5a1.5,1.5 0,1 0,0 -3,1.5 1.5,0 0,0 0,3ZM12,13.5a1.5,1.5 0,1 0,0 -3,1.5 1.5,0 0,0 0,3ZM12,20.5a1.5,1.5 0,1 0,0 -3,1.5 1.5,0 0,0 0,3Z"
-      android:fillColor="@color/primary_icon_color_selector"/>
+    <path
+        android:pathData="M4,6L20,6M4,12L20,12M4,18L20,18"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2" />
 </vector>
