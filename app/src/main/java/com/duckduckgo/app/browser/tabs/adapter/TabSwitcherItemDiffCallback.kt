@@ -49,6 +49,7 @@ class TabSwitcherItemDiffCallback(
                     (oldItem as? SelectableTab)?.isDuckAi == (newItem as? SelectableTab)?.isDuckAi &&
                     oldItem.isRichDuckAiCard == newItem.isRichDuckAiCard
             }
+            oldItem is TabSwitcherItem.SandboxHeader && newItem is TabSwitcherItem.SandboxHeader -> oldItem == newItem
             else -> false
         }
     }
@@ -58,6 +59,11 @@ class TabSwitcherItemDiffCallback(
         newItem: TabSwitcherItem,
     ): Bundle? {
         if (oldItem is TabSwitcherItem.Tab && newItem is TabSwitcherItem.Tab && oldItem::class != newItem::class) {
+            return null
+        }
+
+        // A header has no partial updates, so it is bound again in full.
+        if (newItem is TabSwitcherItem.SandboxHeader) {
             return null
         }
 

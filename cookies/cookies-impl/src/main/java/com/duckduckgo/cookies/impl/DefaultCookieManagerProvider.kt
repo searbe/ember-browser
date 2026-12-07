@@ -20,6 +20,7 @@ import android.annotation.SuppressLint
 import android.os.Looper
 import android.webkit.CookieManager
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewFeature
 import com.duckduckgo.browsermode.api.BrowserMode
 import com.duckduckgo.browsermode.api.FireModeAvailability
 import com.duckduckgo.browsermode.api.profileName
@@ -29,6 +30,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import logcat.LogPriority
 import logcat.logcat
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @ContributesBinding(AppScope::class)
@@ -44,9 +46,21 @@ class DefaultCookieManagerProvider @Inject constructor(
     @Volatile
     private var fireInstance: CookieManager? = null
 
+    private val profileInstances = ConcurrentHashMap<String, CookieManager>()
+
     override fun forMode(mode: BrowserMode): CookieManager? = when (mode) {
         BrowserMode.REGULAR -> defaultManager()
         BrowserMode.FIRE -> if (fireModeAvailability.value.isAvailable()) fireManager() else defaultManager()
+    }
+
+    @SuppressLint("RequiresFeature")
+    override fun forProfile(profileName: String): CookieManager? {
+        profileInstances[profileName]?.let { return it }
+        if (Looper.myLooper() != Looper.getMainLooper()) return null
+        return runCatching {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return null
+            ProfileStore.getInstance().getProfile(profileName)?.cookieManager
+        }.getOrNull()?.also { profileInstances[profileName] = it }
     }
 
     private fun fireManager(): CookieManager? {

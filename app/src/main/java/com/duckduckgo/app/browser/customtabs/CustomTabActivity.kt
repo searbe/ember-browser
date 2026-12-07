@@ -34,6 +34,7 @@ import com.duckduckgo.app.browser.BrowserTabFragment
 import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.customtabs.CustomTabViewModel.ViewState
 import com.duckduckgo.app.browser.databinding.ActivityCustomTabBinding
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.global.intentText
 import com.duckduckgo.app.settings.db.SettingsDataStore
 import com.duckduckgo.codegen.annotations.InjectWith
@@ -55,6 +56,9 @@ class CustomTabActivity : DuckDuckGoActivity() {
 
     private val viewModel: CustomTabViewModel by bindViewModel()
     private val binding: ActivityCustomTabBinding by viewBinding()
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
 
     @Inject
     lateinit var edgeToEdgeHandler: EdgeToEdgeHandler
@@ -114,6 +118,8 @@ class CustomTabActivity : DuckDuckGoActivity() {
         isExternal: Boolean,
     ) {
         val tabId = "${CustomTabViewModel.CUSTOM_TAB_NAME_PREFIX}${UUID.randomUUID()}"
+        // A window the page opens itself has to share the page's storage to be able to talk to it.
+        tabSandboxes.expectChildOf(currentFragment.tabId)
         val clientPackage = intent.getStringExtra(CLIENT_PACKAGE_EXTRA)
         val referrerPackage = intent.getStringExtra(REFERRER_PACKAGE_EXTRA)
         val newFragment = BrowserTabFragment.newInstanceForCustomTab(tabId, null, true, toolbarColor, isExternal, clientPackage, referrerPackage)
