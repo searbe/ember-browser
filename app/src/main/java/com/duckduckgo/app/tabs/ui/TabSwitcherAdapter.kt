@@ -30,6 +30,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.AttrRes
 import androidx.annotation.VisibleForTesting
+import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.AsyncListDiffer
@@ -122,6 +123,8 @@ class TabSwitcherAdapter(
     var isFullUrlEnabled: Boolean = true
 
     private var layoutType: LayoutType = GRID
+    private var pinnedTabIds: Set<String> = emptySet()
+    private var isPinningEnabled: Boolean = false
     private var onAnimationTileCloseClickListener: (() -> Unit)? = null
 
     private val differ = AsyncListDiffer(this, TabSwitcherItemDiffCallback(isDragging = { isDragging }))
@@ -240,6 +243,34 @@ class TabSwitcherAdapter(
         }
     }
 
+    @SuppressLint("NotifyDataSetChanged")
+    fun updatePinnedTabs(pinnedTabIds: Set<String>, isPinningEnabled: Boolean) {
+        if (this.pinnedTabIds == pinnedTabIds && this.isPinningEnabled == isPinningEnabled) return
+        this.pinnedTabIds = pinnedTabIds
+        this.isPinningEnabled = isPinningEnabled
+        notifyDataSetChanged()
+    }
+
+    fun isPinned(tabId: String): Boolean = isPinningEnabled && tabId in pinnedTabIds
+
+    /**
+     * The pin on a tab's card: outlined to pin the tab, solid once it is pinned.
+     */
+    private fun bindPin(holder: TabViewHolder, tab: Tab) {
+        val pin = holder.rootView.findViewById<ImageView>(R.id.pin) ?: return
+        val hasControls = isPinningEnabled && tab !is SelectableTab
+        val pinned = hasControls && tab.id in pinnedTabIds
+        // In selection mode both keep their width so the title still ends before the selection indicator.
+        if (tab is SelectableTab) pin.hide() else pin.isVisible = hasControls && !tab.isNewTabPage
+        pin.setImageResource(if (pinned) R.drawable.ic_pin_solid_16 else R.drawable.ic_pin_16)
+        pin.contentDescription = pin.resources.getString(if (pinned) R.string.tabUnpinContentDescription else R.string.tabPinContentDescription)
+        pin.setOnClickListener { itemClickListener.onTabPinToggled(tab.id) }
+        if (pinned) {
+            holder.close.isClickable = false
+            holder.close.gone()
+        }
+    }
+
     @VisibleForTesting
     fun createCloseClickListener(
         bindingAdapterPosition: () -> Int,
@@ -263,6 +294,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -279,6 +311,7 @@ class TabSwitcherAdapter(
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -295,6 +328,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -311,6 +345,7 @@ class TabSwitcherAdapter(
         holder.favicon.setImageResource(CommonR.drawable.ic_duck_ai_color_24)
         updateUnreadIndicator(holder, tab.tabEntity)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },

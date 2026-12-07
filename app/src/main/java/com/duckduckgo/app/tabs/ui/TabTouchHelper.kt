@@ -46,6 +46,10 @@ class TabTouchHelper(
     ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
 ) {
     var mode: Mode = Mode.Normal
+    var isSwipeAllowed: (Int) -> Boolean = { true }
+
+    override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: ViewHolder): Int =
+        if (isSwipeAllowed(viewHolder.bindingAdapterPosition)) super.getSwipeDirs(recyclerView, viewHolder) else 0
 
     override fun onSwiped(viewHolder: ViewHolder, direction: Int) {
         onTabSwiped(viewHolder.bindingAdapterPosition)

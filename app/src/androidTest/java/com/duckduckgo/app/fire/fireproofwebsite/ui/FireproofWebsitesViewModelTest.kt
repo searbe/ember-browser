@@ -32,6 +32,7 @@ import com.duckduckgo.app.pixels.AppPixelName
 import com.duckduckgo.app.pixels.AppPixelName.FIREPROOF_SETTING_SELECTION_ALWAYS
 import com.duckduckgo.app.settings.db.SettingsDataStore
 import com.duckduckgo.app.statistics.pixels.Pixel
+import com.duckduckgo.app.tabs.pinned.NoPinnedTabs
 import com.duckduckgo.common.test.CoroutineTestRule
 import com.duckduckgo.common.test.InstantSchedulersRule
 import kotlinx.coroutines.test.runTest
@@ -91,7 +92,7 @@ class FireproofWebsitesViewModelTest {
             .build()
         fireproofWebsiteDao = db.fireproofWebsiteDao()
         viewModel = FireproofWebsitesViewModel(
-            FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, coroutineRule.testDispatcherProvider, lazyFaviconManager),
+            FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, coroutineRule.testDispatcherProvider, lazyFaviconManager, NoPinnedTabs),
             coroutineRule.testDispatcherProvider,
             mockPixel,
             mockSettingsDataStore,

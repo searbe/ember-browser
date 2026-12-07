@@ -273,6 +273,7 @@ class TabSwitcherViewModelTest {
             remoteMessageModel,
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
+            pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
         )
     }
 
@@ -2588,6 +2589,7 @@ class TabSwitcherViewModelTest {
             remoteMessageModel,
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
+            pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             isolatedViewModel.viewState.collect()
@@ -2636,6 +2638,7 @@ class TabSwitcherViewModelTest {
             remoteMessageModel,
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
+            pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
         )
 
         assertFalse(isolatedViewModel.viewState.value.isBrowserModeToggleVisible)
@@ -2713,6 +2716,7 @@ class TabSwitcherViewModelTest {
             remoteMessageModel,
             tabManagerFeatureFlags,
             newTabTransitionConfigProvider,
+            pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
         )
 
         isolatedViewModel.onBrowserModeToggled(BrowserMode.FIRE, BrowserModeSwitchSource.TAB_SWITCHER_TOGGLE)

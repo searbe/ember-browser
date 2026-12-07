@@ -33,6 +33,8 @@ import com.duckduckgo.app.tabs.TabManagerFeatureFlags
 import com.duckduckgo.app.tabs.db.TabsDao
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType
 import com.duckduckgo.app.tabs.model.TabSwitcherData.UserState
+import com.duckduckgo.app.tabs.pinned.NoPinnedTabs
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.app.tabs.store.TabSwitcherDataStore
 import com.duckduckgo.browsermode.api.BrowserMode
 import com.duckduckgo.common.utils.ConflatedJob
@@ -114,6 +116,13 @@ class TabDataRepository(
 
     private var tabInsertionFixesFlag: Boolean? = null
 
+    /**
+     * Tabs the user has pinned, which this repository never closes or deletes. Set by whoever creates the
+     * repository; the default is for modes where nothing can be pinned, such as Fire tabs.
+     */
+    var pinnedTabs: PinnedTabs = NoPinnedTabs
+
+    /** Where each tab keeps its cookies and storage, told here when a tab is created or closed. Set like [pinnedTabs]. */
     override suspend fun add(
         url: String?,
         skipHome: Boolean,
@@ -371,6 +380,7 @@ class TabDataRepository(
     }
 
     override suspend fun delete(tab: TabEntity) {
+        if (pinnedTabs.isPinned(tab.tabId)) return
         databaseExecutor().scheduleDirect {
             tabsDao.deleteTabAndUpdateSelection(tab)
             clearAllSiteData(listOf(tab.tabId))
@@ -381,6 +391,8 @@ class TabDataRepository(
     }
 
     override suspend fun deleteTabs(tabIds: List<String>) {
+        val tabIds = tabIds.filterNot { pinnedTabs.isPinned(it) }
+        if (tabIds.isEmpty()) return
         databaseExecutor().scheduleDirect {
             tabsDao.deleteTabsAndUpdateSelection(tabIds)
             clearAllSiteData(tabIds)
@@ -393,6 +405,7 @@ class TabDataRepository(
     }
 
     override suspend fun replaceTabWithNewTab(tabId: String, url: String?) {
+        if (pinnedTabs.isPinned(tabId)) return
         databaseExecutor().scheduleDirect {
             val newTab = TabEntity(url = url, tabId = generateTabId())
             tabsDao.replaceTab(tabId, newTab)
@@ -433,12 +446,15 @@ class TabDataRepository(
     }
 
     override suspend fun markDeletable(tab: TabEntity) {
+        if (pinnedTabs.isPinned(tab.tabId)) return
         databaseExecutor().scheduleDirect {
             tabsDao.markTabAsDeletable(tab)
         }
     }
 
     override suspend fun markDeletable(tabIds: List<String>) {
+        val tabIds = tabIds.filterNot { pinnedTabs.isPinned(it) }
+        if (tabIds.isEmpty()) return
         databaseExecutor().scheduleDirect {
             tabsDao.markTabsAsDeletable(tabIds)
         }
@@ -479,6 +495,7 @@ class TabDataRepository(
     }
 
     override suspend fun deleteTabAndSelectSource(tabId: String) {
+        val pinned = pinnedTabs.isPinned(tabId)
         databaseExecutor().scheduleDirect {
             val tabToDelete = tabsDao.tab(tabId) ?: return@scheduleDirect
 
@@ -487,6 +504,11 @@ class TabDataRepository(
                 ?.let {
                     tabsDao.tab(it)
                 }
+            if (pinned) {
+                // The pinned tab stays open; going back from it still returns to the tab that opened it.
+                tabToSelect?.let { tabsDao.insertTabSelection(TabSelectionEntity(tabId = it.tabId)) }
+                return@scheduleDirect
+            }
             tabsDao.deleteTabAndUpdateSelection(tabToDelete, tabToSelect)
             clearAllSiteData(listOf(tabToDelete.tabId))
 
@@ -496,6 +518,7 @@ class TabDataRepository(
                 }
             }
         }
+        if (pinned) return
         tabVisitedSitesRepository.clearTab(tabId)
         nativeInputStatePublisher.clearTab(tabId)
         pageContextJSHelper.clearTab(tabId)
@@ -534,7 +557,12 @@ class TabDataRepository(
     private suspend fun deleteAllTabsAndSharedData() {
         logcat(INFO) { "Deleting tabs right now" }
         pageContextJSHelper.clearAll()
-        tabsDao.deleteAllTabs()
+        val pinned = pinnedTabs.pinnedTabIds.value
+        if (pinned.isEmpty()) {
+            tabsDao.deleteAllTabs()
+        } else {
+            tabsDao.deleteTabsAndUpdateSelection(tabsDao.tabIdsExcept(pinned.toList()))
+        }
         webViewPreviewPersister.deleteAll()
         faviconManager.deleteAllTemp()
         adClickManager.clearAll()

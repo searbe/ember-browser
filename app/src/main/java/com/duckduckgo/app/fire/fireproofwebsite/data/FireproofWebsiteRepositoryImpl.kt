@@ -21,6 +21,7 @@ import androidx.lifecycle.LiveData
 import com.duckduckgo.app.browser.UriString
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.fire.FireproofRepository
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.di.scopes.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -52,10 +53,11 @@ class FireproofWebsiteRepositoryImpl @Inject constructor(
     private val fireproofWebsiteDao: FireproofWebsiteDao,
     private val dispatchers: DispatcherProvider,
     private val faviconManager: Lazy<FaviconManager>,
+    private val pinnedTabs: PinnedTabs,
 ) : FireproofRepository, FireproofWebsiteRepository {
 
     override fun fireproofWebsites(): List<String> {
-        val fireproofWebsites = fireproofWebsiteDao.fireproofWebsitesSync()
+        val fireproofWebsites = fireproofWebsitesSync()
         return fireproofWebsites.flatMap { entity ->
             val acceptedHosts = mutableSetOf<String>()
             val host = entity.domain
@@ -89,8 +91,13 @@ class FireproofWebsiteRepositoryImpl @Inject constructor(
 
     override fun getFireproofWebsites(): LiveData<List<FireproofWebsiteEntity>> = fireproofWebsiteDao.fireproofWebsitesEntities()
 
+    /**
+     * Includes the sites shown in pinned tabs, so every data clearer that spares fireproofed sites spares those too.
+     */
     override fun fireproofWebsitesSync(): List<FireproofWebsiteEntity> {
-        return fireproofWebsiteDao.fireproofWebsitesSync()
+        val fireproofed = fireproofWebsiteDao.fireproofWebsitesSync()
+        val pinned = pinnedTabs.pinnedHosts().map { FireproofWebsiteEntity(domain = it) }
+        return (fireproofed + pinned).distinctBy { it.domain }
     }
 
     override fun isDomainFireproofed(domain: String): Boolean {

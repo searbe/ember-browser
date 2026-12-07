@@ -42,6 +42,7 @@ import com.duckduckgo.app.tabs.model.TabRepository
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType.GRID
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType.LIST
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.app.tabs.store.TabSwitcherDataStore
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
@@ -126,6 +127,7 @@ class TabSwitcherViewModel @Inject constructor(
     private val remoteMessageModel: RemoteMessageModel,
     private val tabManagerFeatureFlags: TabManagerFeatureFlags,
     private val newTabTransitionConfigProvider: NewTabTransitionConfigProvider,
+    private val pinnedTabs: PinnedTabs,
 ) : ViewModel() {
 
     private val fireModeAvailable = fireModeAvailability.isAvailable()
@@ -460,9 +462,23 @@ class TabSwitcherViewModel @Inject constructor(
         triggerEmptySelectionMode()
     }
 
+    /**
+     * The pinned tab ids, and whether tabs can be pinned in the current browser mode.
+     */
+    val pinnedTabsState: Flow<Pair<Set<String>, Boolean>> =
+        combine(pinnedTabs.pinnedTabIds, currentMode) { ids, mode -> ids to (mode != BrowserMode.FIRE) }
+
+    fun onTabPinToggled(tabId: String) {
+        pinnedTabs.setPinned(tabId, !pinnedTabs.isPinned(tabId))
+    }
+
+    private fun isPinned(tabId: String): Boolean = currentMode.value != BrowserMode.FIRE && pinnedTabs.isPinned(tabId)
+
     // user has indicated they want to close all tabs
     fun onCloseAllTabsRequested() {
-        command.value = Command.CloseAllTabsRequest(tabs.size)
+        val closableCount = tabs.count { !isPinned(it.id) }
+        if (closableCount == 0) return
+        command.value = Command.CloseAllTabsRequest(closableCount)
 
         pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_PRESSED)
         pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_PRESSED_DAILY, type = Daily())
@@ -505,6 +521,8 @@ class TabSwitcherViewModel @Inject constructor(
             if (viewState.value.mode is Selection) {
                 unselectTabs(tabIds)
             }
+            val tabIds = tabIds.filterNot { isPinned(it) }
+            if (tabIds.isEmpty()) return@launch
 
             if (tabs.size == tabIds.size) {
                 pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_CONFIRMED)
@@ -538,6 +556,7 @@ class TabSwitcherViewModel @Inject constructor(
         tab: Tab,
         swipeGestureUsed: Boolean = false,
     ) {
+        if (isPinned(tab.id)) return
         viewModelScope.launch {
             val isLastTab = tabs.size == 1
             if (isLastTab && currentMode.value != BrowserMode.FIRE) {

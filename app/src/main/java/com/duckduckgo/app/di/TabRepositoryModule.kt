@@ -32,6 +32,7 @@ import com.duckduckgo.app.tabs.model.PageTitleFetcher
 import com.duckduckgo.app.tabs.model.TabAtomicOperations
 import com.duckduckgo.app.tabs.model.TabDataRepository
 import com.duckduckgo.app.tabs.model.TabRepository
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.app.tabs.store.TabSwitcherDataStore
 import com.duckduckgo.browsermode.api.BrowserMode
 import com.duckduckgo.browsermode.api.FireMode
@@ -87,6 +88,7 @@ abstract class TabRepositoryModule {
             duckAiTabSessionRepository: DuckAiTabSessionRepository,
             pageTitleFetcher: PageTitleFetcher,
             pageContextJSHelper: DuckAiPageContextLifecycle,
+            pinnedTabs: PinnedTabs,
         ): TabDataRepository = TabDataRepository(
             tabsDao = tabsDao,
             siteFactory = siteFactory,
@@ -107,6 +109,7 @@ abstract class TabRepositoryModule {
             browserMode = BrowserMode.REGULAR,
             pageContextJSHelper = pageContextJSHelper,
         )
+            .also { it.pinnedTabs = pinnedTabs }
 
         @Provides
         @SingleIn(AppScope::class)

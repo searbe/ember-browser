@@ -20,5 +20,7 @@ interface TabSwitcherListener {
     fun onNewTabRequested(fromOverflowMenu: Boolean)
     fun onTabSelected(tabId: String)
     fun onTabDeleted(position: Int, deletedBySwipe: Boolean)
+    fun onTabPinToggled(tabId: String)
+
     fun onTabMoved(from: Int, to: Int)
 }
