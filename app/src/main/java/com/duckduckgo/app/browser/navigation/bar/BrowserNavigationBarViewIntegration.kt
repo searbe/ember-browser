@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 class BrowserNavigationBarViewIntegration(
     private val lifecycleScope: CoroutineScope,
     browserTabFragmentBinding: FragmentBrowserTabBinding,
-    isEnabled: Boolean,
+    private val isEnabled: Boolean,
     private val omnibar: Omnibar,
     browserNavigationBarObserver: BrowserNavigationBarObserver,
 ) {
@@ -52,6 +52,7 @@ class BrowserNavigationBarViewIntegration(
 
     private var keyboardVisibilityObserverJob: Job? = null
     private var navigationBarVisibilityChangeJob: Job? = null
+    private var hiddenForFullScreen = false
 
     init {
         if (isEnabled) {
@@ -90,6 +91,13 @@ class BrowserNavigationBarViewIntegration(
         navigationBarView.setLocked(locked)
     }
 
+    fun setHiddenForFullScreen(hidden: Boolean) {
+        hiddenForFullScreen = hidden
+        if (!isEnabled) return
+        navigationBarVisibilityChangeJob?.cancel()
+        if (hidden) navigationBarView.gone() else navigationBarView.show()
+    }
+
     fun onDestroyView() {
         onDisabled()
     }
@@ -106,7 +114,7 @@ class BrowserNavigationBarViewIntegration(
                 } else {
                     navigationBarVisibilityChangeJob = launch {
                         delay(BrowserTabFragment.KEYBOARD_DELAY)
-                        navigationBarView.show()
+                        if (!hiddenForFullScreen) navigationBarView.show()
                     }
                 }
             }

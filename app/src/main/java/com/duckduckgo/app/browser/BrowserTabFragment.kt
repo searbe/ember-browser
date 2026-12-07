@@ -1933,6 +1933,9 @@ class BrowserTabFragment :
             onMenuItemClicked(printPageMenuItem) {
                 viewModel.onPrintSelected()
             }
+            onMenuItemClicked(fullScreenMenuItem) {
+                viewModel.onPageFullScreenSelected()
+            }
             onMenuItemClicked(autofillMenuItem) {
                 pixel.fire(AppPixelName.MENU_ACTION_AUTOFILL_PRESSED)
                 pixel.fire(AppPixelName.SHEET_MENU_PASSWORDS)
@@ -5488,6 +5491,7 @@ class BrowserTabFragment :
             viewModel.onBackInteraction()
             return true
         }
+        if (viewModel.exitPageFullScreen()) return true
         if (isPdfVisible()) {
             hidePdf()
             val currentUrl = webView?.url
@@ -6489,12 +6493,11 @@ class BrowserTabFragment :
 
         private fun renderFullscreenMode(viewState: BrowserViewState) {
             if (!this@BrowserTabFragment.isVisible) return
-            activity?.isImmersiveModeEnabled()?.let {
-                if (viewState.isFullScreen) {
-                    if (!it) goFullScreen()
-                } else {
-                    if (it) exitFullScreen()
-                }
+            val immersive = activity?.isImmersiveModeEnabled() ?: return
+            when {
+                viewState.isFullScreen -> if (!immersive) goFullScreen() else showVideoOverPageFullScreen()
+                viewState.isPageFullScreen -> if (!immersive) goPageFullScreen() else hideVideoContainer()
+                immersive -> exitFullScreen()
             }
         }
 
@@ -6848,10 +6851,26 @@ class BrowserTabFragment :
             showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
         }
 
-        private fun exitFullScreen() {
-            omnibar.show()
+        private fun goPageFullScreen() {
+            omnibar.hideForFullScreen()
+            browserNavigationBarIntegration.setHiddenForFullScreen(true)
+            (activity as? DuckDuckGoActivity)?.toggleFullScreen()
+            showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
+        }
+
+        private fun showVideoOverPageFullScreen() {
+            binding.webViewFullScreenContainer.show()
+        }
+
+        private fun hideVideoContainer() {
             binding.webViewFullScreenContainer.removeAllViews()
             binding.webViewFullScreenContainer.gone()
+        }
+
+        private fun exitFullScreen() {
+            browserNavigationBarIntegration.setHiddenForFullScreen(false)
+            omnibar.showAfterFullScreen(binding.navigationBar)
+            hideVideoContainer()
             (activity as? DuckDuckGoActivity)?.toggleFullScreen()
             binding.focusDummy.requestFocus()
         }

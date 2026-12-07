@@ -22,6 +22,7 @@ import android.view.View
 import android.widget.ImageView
 import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.postDelayed
 import androidx.core.view.updateLayoutParams
 import com.airbnb.lottie.LottieAnimationView
@@ -430,6 +431,37 @@ class Omnibar(
 
     fun hide() {
         omnibarView.gone()
+    }
+
+    /**
+     * Hides the omnibar and gives its space to the page. A gone view is not laid out again, so a top omnibar would
+     * otherwise leave its old height reserved above the browser container.
+     */
+    fun hideForFullScreen() {
+        val view = omnibarView as View
+        view.gone()
+        if (omnibarType != OmnibarType.SINGLE_BOTTOM) {
+            view.offsetTopAndBottom(-view.bottom)
+        }
+        binding.rootView.dispatchDependentViewsChanged(view)
+        binding.rootView.requestLayout()
+    }
+
+    /**
+     * Undoes [hideForFullScreen]. The views that size themselves from the bars read the bars' positions, which
+     * are only right once the layout pass that brings the omnibar back has finished, so they are told again then.
+     *
+     * @param otherBars bars shown again at the same time, such as the bottom navigation bar
+     */
+    fun showAfterFullScreen(vararg otherBars: View) {
+        val view = omnibarView as View
+        view.show()
+        binding.rootView.doOnNextLayout {
+            binding.rootView.post {
+                (listOf(view) + otherBars).forEach { binding.rootView.dispatchDependentViewsChanged(it) }
+                binding.rootView.requestLayout()
+            }
+        }
     }
 
     fun voiceSearchDisabled(url: String?) {

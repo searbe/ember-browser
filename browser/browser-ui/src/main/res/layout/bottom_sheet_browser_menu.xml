@@ -193,6 +193,15 @@
                 app:primaryText="@string/browserMenuFindInPage" />
 
             <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/fullScreenMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_fullscreen_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuFullScreen" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
                 android:id="@+id/changeBrowsingModeMenuItem"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
