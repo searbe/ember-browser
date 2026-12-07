@@ -40,8 +40,8 @@
             android:layout_width="150dp"
             android:layout_height="150dp"
             android:layout_gravity="center"
-            android:contentDescription="@string/duckDuckGoLogoDescription"
-            app:srcCompat="@drawable/logo_full" />
+            android:contentDescription="@string/emberLogoDescription"
+            app:srcCompat="@drawable/logo_ember_full" />
 
         <com.duckduckgo.common.ui.view.text.DaxTextView
             android:layout_width="match_parent"

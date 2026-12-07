@@ -141,7 +141,7 @@ class NewTabPageView @JvmOverloads constructor(
 
     private val binding: ViewNewTabBinding by viewBinding()
 
-    private val homeBackgroundLogo by lazy { HomeBackgroundLogo(binding.ddgLogo) }
+    private val homeBackgroundLogo by lazy { HomeBackgroundLogo(binding.logoContainer) }
 
     @Inject
     lateinit var viewModelFactory: NewTabPageViewModelFactory
@@ -226,27 +226,20 @@ class NewTabPageView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * The page carries Ember's own logo. DuckDuckGo's is shown only while the input is set to Duck.ai, which is
+     * their service.
+     */
     private fun updateLogoForMode(mode: InputMode) {
-        val previous = lastSelectedMode
-        if (previous == mode) return
-
-        val targetProgress = if (mode == InputMode.DUCK_AI) 1f else 0f
-
-        if (previous == null) {
-            binding.ddgLogo.progress = targetProgress
-        } else {
-            logoAnimator?.cancel()
-            logoAnimator = ValueAnimator.ofFloat(binding.ddgLogo.progress, targetProgress).apply {
-                duration = LOGO_ANIMATION_DURATION_MS
-                addUpdateListener { binding.ddgLogo.progress = it.animatedValue as Float }
-                start()
-            }
-        }
+        if (lastSelectedMode == mode) return
+        val isDuckAi = mode == InputMode.DUCK_AI
+        binding.ddgLogo.progress = 1f
+        binding.ddgLogo.isVisible = isDuckAi
+        binding.emberLogo.isVisible = !isDuckAi
         lastSelectedMode = mode
     }
 
     private companion object {
-        private const val LOGO_ANIMATION_DURATION_MS = 350L
         private const val LOGO_MAX_FRAME = 15
     }
 

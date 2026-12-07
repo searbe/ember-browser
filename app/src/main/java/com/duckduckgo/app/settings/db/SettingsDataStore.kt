@@ -353,7 +353,7 @@ class SettingsSharedPreferences @Inject constructor(
 
     private fun selectedFireAnimationSavedValue(): FireAnimation {
         val savedValue = preferences.getString(KEY_SELECTED_FIRE_ANIMATION, null)
-        val implicitDefault = FireAnimation.Inferno
+        val implicitDefault = FireAnimation.Ember
         return fireAnimationMapper.fireAnimationFrom(savedValue, implicitDefault)
     }
 
@@ -417,11 +417,13 @@ class SettingsSharedPreferences @Inject constructor(
             private const val HERO_WATER_PREFS_VALUE = "HERO_WATER"
             private const val HERO_ABSTRACT_PREFS_VALUE = "HERO_ABSTRACT"
             private const val INFERNO_PREFS_VALUE = "INFERNO"
+            private const val EMBER_PREFS_VALUE = "EMBER"
             private const val NONE_PREFS_VALUE = "NONE"
         }
 
         fun prefValue(fireAnimation: FireAnimation) =
             when (fireAnimation) {
+                FireAnimation.Ember -> EMBER_PREFS_VALUE
                 FireAnimation.Inferno -> INFERNO_PREFS_VALUE
                 FireAnimation.HeroFire -> HERO_FIRE_PREFS_VALUE
                 FireAnimation.HeroWater -> HERO_WATER_PREFS_VALUE
@@ -433,6 +435,7 @@ class SettingsSharedPreferences @Inject constructor(
             value: String?,
             defValue: FireAnimation,
         ) = when (value) {
+            EMBER_PREFS_VALUE -> FireAnimation.Ember
             INFERNO_PREFS_VALUE -> FireAnimation.Inferno
             HERO_FIRE_PREFS_VALUE -> FireAnimation.HeroFire
             HERO_WATER_PREFS_VALUE -> FireAnimation.HeroWater
