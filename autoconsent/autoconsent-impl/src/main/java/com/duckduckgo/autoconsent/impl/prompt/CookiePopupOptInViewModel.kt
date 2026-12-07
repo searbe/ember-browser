@@ -93,10 +93,9 @@ class CookiePopupOptInViewModel @Inject constructor(
     fun onAcceptClicked() {
         viewModelScope.launch {
             withContext(dispatchers.io()) {
-                if (viewStateFlow.value.variant == Variant.PROTECTION_OFF) {
-                    autoconsent.changeSetting(true)
-                }
-                autoconsent.changeClickAcceptEnabled(true)
+                // Ember rejects where a pop-up offers it and otherwise leaves the pop-up for the user. It never accepts.
+                autoconsent.changeSetting(true)
+                autoconsent.changeClickAcceptEnabled(false)
                 settingsRepository.optInPromptChoiceMade = true
                 fireOptionConfirmedPixel("max")
             }

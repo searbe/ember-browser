@@ -79,10 +79,8 @@ class AutofillServiceLifecycleObserver @Inject constructor(
         val pm = context.packageManager
         val autofillServiceComponent = ComponentName(context, RealAutofillService::class.java)
 
-        val value = when (isEnabled) {
-            true -> COMPONENT_ENABLED_STATE_ENABLED
-            false -> COMPONENT_ENABLED_STATE_DISABLED
-        }
+        // Ember has no passwords to offer other apps, so it never puts itself forward as an autofill service.
+        val value = COMPONENT_ENABLED_STATE_DISABLED
 
         pm.setComponentEnabledSetting(autofillServiceComponent, value, DONT_KILL_APP)
     }
