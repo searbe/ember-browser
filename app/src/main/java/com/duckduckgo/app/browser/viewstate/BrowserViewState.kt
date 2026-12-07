@@ -29,6 +29,7 @@ import com.duckduckgo.savedsites.api.models.SavedSite
 data class BrowserViewState(
     val browserShowing: Boolean = false,
     val isFullScreen: Boolean = false,
+    val isPageFullScreen: Boolean = false,
     val isDesktopBrowsingMode: Boolean = false,
     val canChangeBrowsingMode: Boolean = false,
     val showPrivacyShield: HighlightableButton = HighlightableButton.Visible(enabled = false),
