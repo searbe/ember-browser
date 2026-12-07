@@ -201,6 +201,8 @@ import com.duckduckgo.app.browser.ui.dialogs.LaunchInExternalAppOptions
 import com.duckduckgo.app.browser.urlextraction.DOMUrlExtractor
 import com.duckduckgo.app.browser.urlextraction.UrlExtractingWebView
 import com.duckduckgo.app.browser.urlextraction.UrlExtractingWebViewClient
+import com.duckduckgo.app.browser.useragent.TabUserAgents
+import com.duckduckgo.app.browser.useragent.showTabUserAgentDialog
 import com.duckduckgo.app.browser.viewstate.AccessibilityViewState
 import com.duckduckgo.app.browser.viewstate.AutoCompleteViewState
 import com.duckduckgo.app.browser.viewstate.BrowserViewState
@@ -814,6 +816,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var paymentRequestController: PaymentRequestController
+
+    @Inject
+    lateinit var tabUserAgents: TabUserAgents
 
     private lateinit var omnibar: Omnibar
 
@@ -1911,6 +1916,11 @@ class BrowserTabFragment :
             onMenuItemClicked(changeBrowserModeMenuItem) {
                 viewModel.onChangeBrowserModeClicked()
             }
+
+            onMenuItemClicked(userAgentMenuItem) {
+                showUserAgentDialog()
+            }
+
             onMenuItemClicked(defaultBrowserMenuItem) {
                 viewModel.onSetDefaultBrowserSelected()
             }
@@ -2750,6 +2760,19 @@ class BrowserTabFragment :
     fun submitQuery(query: String) {
         nativeInputManager.hideNativeInput(animate = false, isNavigation = true)
         viewModel.onUserSubmittedQuery(query)
+    }
+
+    private fun tabUserAgentOverride(): String? =
+        tabUserAgents.overrideFor(tabId)?.userAgentString(WebSettings.getDefaultUserAgent(requireContext()))
+
+    private fun showUserAgentDialog() {
+        val webView = webView ?: return
+        showTabUserAgentDialog(requireContext(), tabUserAgents.overrideFor(tabId)) { chosen ->
+            tabUserAgents.setOverrideFor(tabId, chosen)
+            webView.userAgentOverride = chosen?.userAgentString(WebSettings.getDefaultUserAgent(requireContext()))
+            refreshUserAgent(webView.url, viewModel.browserViewState.value?.isDesktopBrowsingMode ?: false)
+            webView.reload()
+        }
     }
 
     private fun onOmnibarPaymentRequestPressed() {
@@ -4464,7 +4487,8 @@ class BrowserTabFragment :
             it.settings.apply {
                 clientBrandHintProvider.setDefault(this)
                 webViewClient.clientProvider = clientBrandHintProvider
-                userAgentString = userAgentProvider.userAgent()
+                userAgentString = tabUserAgentOverride()?.also { override -> it.userAgentOverride = override }
+                    ?: userAgentProvider.userAgent()
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 loadWithOverviewMode = true
@@ -5391,7 +5415,7 @@ class BrowserTabFragment :
         isDesktop: Boolean,
     ) {
         val currentAgent = webView?.safeSettings?.userAgentString
-        val newAgent = userAgentProvider.userAgent(url, isDesktop)
+        val newAgent = webView?.userAgentOverride ?: userAgentProvider.userAgent(url, isDesktop)
         if (newAgent != currentAgent) {
             webView?.safeSettings?.userAgentString = newAgent
         }
