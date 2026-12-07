@@ -42,6 +42,7 @@ they cover, so don't read one again if it's already in your context; other agent
 
 | Read | When |
 |---|---|
+| `EMBER.md` | **always, first.** This checkout is Ember, a fork: how its commits are arranged, the rules that keep it rebasable, and how to move it to a new release |
 | `.claude/docs/architecture.md` | **planning or implementing** any new code, refactoring, or module changes — `-api`/`-impl` structure, DI scopes, navigation, coroutine job patterns |
 | `.claude/docs/android-design-system.md` | **planning or implementing** any UI — which ADS component to use, colors, spacing; raw Android/Material widgets are lint-blocked |
 | `.claude/docs/contributions.md` | **planning** a change that touches a `-api` surface or spans multiple modules (it may need an API Proposal or Tech Design first). Also read it when naming a branch, writing a commit, or opening a PR |
