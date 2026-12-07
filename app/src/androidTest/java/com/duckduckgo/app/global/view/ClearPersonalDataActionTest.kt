@@ -111,6 +111,7 @@ class ClearPersonalDataActionTest {
         duckAiHostProvider = mockDuckAiHostProvider,
         siteDataCleaner = siteDataCleaner,
         sitePreferencesDataClearer = mockSitePreferencesDataClearer,
+        paymentRequestSites = org.mockito.kotlin.mock(),
     )
 
     @Test

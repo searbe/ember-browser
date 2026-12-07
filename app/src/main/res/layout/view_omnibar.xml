@@ -329,6 +329,20 @@
                                 app:layout_constraintEnd_toEndOf="parent">
 
                                 <ImageView
+                                    android:id="@+id/paymentRequestButton"
+                                    android:layout_width="@dimen/toolbarIcon"
+                                    android:layout_height="@dimen/toolbarIcon"
+                                    android:background="@drawable/selectable_item_rounded_corner_background"
+                                    android:contentDescription="@string/paymentRequestEnableContentDescription"
+                                    android:scaleType="center"
+                                    android:visibility="gone"
+                                    app:layout_constraintBottom_toBottomOf="parent"
+                                    app:layout_constraintEnd_toStartOf="@id/voiceSearchButton"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:srcCompat="@drawable/ic_pay_24"
+                                    app:tint="?attr/daxColorPrimaryIcon" />
+
+                                <ImageView
                                     android:id="@+id/voiceSearchButton"
                                     android:layout_width="@dimen/toolbarIcon"
                                     android:layout_height="@dimen/toolbarIcon"

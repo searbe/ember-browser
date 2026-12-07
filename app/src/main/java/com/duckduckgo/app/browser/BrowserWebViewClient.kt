@@ -73,6 +73,7 @@ import com.duckduckgo.app.browser.pageload.PageLoadWideEvent
 import com.duckduckgo.app.browser.pageload.RealPageLoadTimeoutWatchdog
 import com.duckduckgo.app.browser.pageloadpixel.PageLoadedHandler
 import com.duckduckgo.app.browser.pageloadpixel.firstpaint.PagePaintedHandler
+import com.duckduckgo.app.browser.payments.PaymentRequestController
 import com.duckduckgo.app.browser.print.PrintInjector
 import com.duckduckgo.app.browser.trafficquality.AndroidFeaturesHeaderPlugin
 import com.duckduckgo.app.browser.uriloaded.UriLoadedManager
@@ -272,6 +273,7 @@ class BrowserWebViewClient @Inject constructor(
         return parallelRequestCounter.get()
     }
 
+    var paymentRequests: PaymentRequestController? = null
     /**
      * This is the method of url overriding available from API 24 onwards
      */
@@ -287,6 +289,7 @@ class BrowserWebViewClient @Inject constructor(
             pageLoadTimeoutWatchdog.onRedirect(url.toString())
         }
         val overridden = shouldOverride(view, url, request.isForMainFrame, request.isRedirect, request.hasGesture())
+        if (request.isForMainFrame && !overridden) paymentRequests?.onMainFrameNavigation(view, url.toString())
         if (request.isForMainFrame) {
             webViewClientListener?.onMainFrameNavigationDecided(loadsInThisTab = !overridden)
         }
@@ -663,6 +666,12 @@ class BrowserWebViewClient @Inject constructor(
         pageCommitVisibleFired = false
         recompositeScheduled = false
 
+        // Loads that skip shouldOverrideUrlLoading (history, redirects from script) reach here with the page
+        // already on its way, so a site that has the API switched on is loaded again to get it.
+        if (paymentRequests?.onMainFrameNavigation(webView, url) == true) {
+            webView.reload()
+        }
+
         // Handle app-scheme URLs that bypass shouldOverrideUrlLoading (e.g., window.open with intent:// URLs)
         if (url != null && interceptAppSchemeUrl(webView, url)) {
             logcat { "interceptAppSchemeUrl: intercepted $url in onPageStarted, returning early" }
@@ -950,6 +959,7 @@ class BrowserWebViewClient @Inject constructor(
                     pageLoadTimeoutWatchdog.onMainFrameRequest(request.url.toString())
                 }
                 if (request.isForMainFrame && !request.isSpeculativeLoad()) updateGesturedPost(request, webView.url)
+                request.url?.let { if (PaymentRequestController.isGooglePayScript(it)) paymentRequests?.onPaymentAttempted() }
                 webView.url
             }
             logcat(VERBOSE) { "Intercepting resource ${request.url} type:${request.method} on page $documentUrl" }
@@ -1227,6 +1237,8 @@ class BrowserWebViewClient @Inject constructor(
 
     companion object {
         val parallelRequestCounter = AtomicInteger(0)
+
+        private const val HTTP_UNAVAILABLE = 503
 
         // Identifies each navigation that starts a page load wide event flow, so a measurement reported once that
         // navigation may already be over cannot be attributed to a later one. Static, because a tab's client is

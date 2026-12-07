@@ -35,6 +35,7 @@ import com.duckduckgo.app.browser.omnibar.model.Decoration.DisableVoiceSearch
 import com.duckduckgo.app.browser.omnibar.model.Decoration.HighlightOmnibarItem
 import com.duckduckgo.app.browser.omnibar.model.Decoration.Mode
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.app.browser.viewstate.BrowserViewState
 import com.duckduckgo.app.browser.viewstate.FindInPageViewState
 import com.duckduckgo.app.browser.viewstate.LoadingViewState
@@ -82,6 +83,8 @@ class Omnibar(
         fun onCustomTabPrivacyDashboardPressed()
 
         fun onVoiceSearchPressed()
+
+        fun onPaymentRequestPressed()
 
         fun onDuckChatButtonPressed(anchor: View)
 
@@ -462,6 +465,10 @@ class Omnibar(
                 binding.rootView.requestLayout()
             }
         }
+    }
+
+    fun setPaymentRequestState(state: PaymentRequestState) {
+        omnibarView.setPaymentRequestState(state)
     }
 
     fun voiceSearchDisabled(url: String?) {
