@@ -26,6 +26,7 @@ import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.RenderMode
 import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.databinding.ActivityFireAnimationBinding
+import com.duckduckgo.app.fire.ember.EmberBurn
 import com.duckduckgo.app.settings.clear.FireAnimation
 import com.duckduckgo.codegen.annotations.InjectWith
 import com.duckduckgo.common.ui.DuckDuckGoActivity
@@ -61,6 +62,7 @@ class FireAnimationActivity : DuckDuckGoActivity() {
         fireAnimationView.setRenderMode(RenderMode.SOFTWARE)
         fireAnimationView.enableMergePathsForKitKatAndAbove(true)
         fireAnimationView.setAndPropagateUpFitsSystemWindows(false)
+        if (fireAnimation == FireAnimation.Ember) EmberBurn.attachTo(fireAnimationView)
         fireAnimationView.addAnimatorUpdateListener(accelerateAnimatorUpdateListener)
         fireAnimationView.addAnimatorListener(
             object : Animator.AnimatorListener {
