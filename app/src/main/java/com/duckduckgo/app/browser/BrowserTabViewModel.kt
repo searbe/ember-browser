@@ -237,6 +237,7 @@ import com.duckduckgo.app.browser.progressbar.NavigationProgressState
 import com.duckduckgo.app.browser.progressbar.ProgressBarUpgradeFeature
 import com.duckduckgo.app.browser.refreshpixels.RefreshPixelSender
 import com.duckduckgo.app.browser.returnsession.ReturnSessionLandingListener
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.santize.NonHttpAppLinkChecker
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.suggestredirect.SuggestRedirectEvaluator
@@ -619,6 +620,7 @@ class BrowserTabViewModel @Inject constructor(
     private val browserRefreshTriggerPlugins: PluginPoint<BrowserRefreshTriggerPlugin>,
     private val brokenSiteReportTriggerPlugins: PluginPoint<BrokenSiteReportTriggerPlugin>,
     private val inlinePdfHandler: InlinePdfHandler,
+    private val tabSandboxes: TabSandboxes,
     private val pdfPageContextProvider: PdfPageContextProvider,
     private val pdfPageContextRegistry: PdfPageContextRegistry,
     private val pdfPageContextResolver: DuckAiPdfPageContext,
@@ -2211,6 +2213,20 @@ class BrowserTabViewModel @Inject constructor(
     override fun exitFullScreen() {
         val currentState = currentBrowserViewState()
         browserViewState.value = currentState.copy(isFullScreen = false)
+    }
+
+    fun onPageFullScreenSelected() {
+        browserViewState.value = currentBrowserViewState().copy(isPageFullScreen = true)
+    }
+
+    /**
+     * @return true if the page was full screen and has now left it
+     */
+    fun exitPageFullScreen(): Boolean {
+        val currentState = currentBrowserViewState()
+        if (!currentState.isPageFullScreen) return false
+        browserViewState.value = currentState.copy(isPageFullScreen = false)
+        return true
     }
 
     /*
@@ -4676,6 +4692,7 @@ class BrowserTabViewModel @Inject constructor(
                 forceRefresh = forceRefresh,
                 browserMode = browserMode,
                 isDesktop = currentBrowserViewState().isDesktopBrowsingMode,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
             finishLoading(finalProgress = 100)
             when (result) {

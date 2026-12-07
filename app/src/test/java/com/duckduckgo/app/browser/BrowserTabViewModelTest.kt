@@ -877,6 +877,7 @@ class BrowserTabViewModelTest {
                     fireproofWebsiteDao,
                     coroutineRule.testDispatcherProvider,
                     lazyFaviconManager,
+                    pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
                 )
 
             whenever(mockDuckPlayer.observeUserPreferences()).thenReturn(flowOf(UserPreferences(false, Disabled)))
@@ -1019,6 +1020,7 @@ class BrowserTabViewModelTest {
                 fireproofWebsiteDao,
                 coroutineRule.testDispatcherProvider,
                 lazyFaviconManager,
+                pinnedTabs = com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
             )
 
         testee =
@@ -1164,6 +1166,7 @@ class BrowserTabViewModelTest {
                 suggestQueryTimingProvider = object : SuggestQueryTimingProvider {
                     override fun timing(): SuggestQueryTiming? = suggestQueryTiming
                 },
+                tabSandboxes = com.duckduckgo.app.browser.sandbox.NoTabSandboxes,
             )
 
         if (loadData) {
@@ -16007,7 +16010,7 @@ class BrowserTabViewModelTest {
 
         assertEquals(uri, browserViewState().currentPdfCachedUri)
         verify(pdfPageContextRegistry).show(any(), eq(uri), eq("restored.pdf"), eq(url))
-        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any())
+        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any(), anyOrNull())
     }
 
     @Test
@@ -16021,7 +16024,7 @@ class BrowserTabViewModelTest {
         assertTrue(testee.restorePdfPageContext(uri, "large.pdf", url))
 
         assertEquals(uri, browserViewState().currentPdfCachedUri)
-        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any())
+        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any(), anyOrNull())
     }
 
     @Test
@@ -16075,7 +16078,7 @@ class BrowserTabViewModelTest {
         assertFalse(testee.restorePdfPageContext(uri, "stale.pdf", url))
 
         assertCommandNotIssued<Command.ShowPdfInTab>()
-        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any())
+        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any(), anyOrNull())
     }
 
     @Test
@@ -16090,7 +16093,7 @@ class BrowserTabViewModelTest {
         assertFalse(testee.restorePdfPageContext(uri, "local.pdf", url))
 
         assertCommandNotIssued<Command.ShowPdfInTab>()
-        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any())
+        verify(mockInlinePdfHandler, never()).downloadToCache(any(), any(), any(), any(), anyOrNull())
         verify(pdfPageContextRegistry, never()).hide(any())
     }
 
@@ -16438,7 +16441,7 @@ class BrowserTabViewModelTest {
         advanceUntilIdle()
 
         assertCommandIssued<NavigationCommand.Refresh>()
-        verify(mockInlinePdfHandler, never()).downloadToCache(any(), eq(true), any(), any())
+        verify(mockInlinePdfHandler, never()).downloadToCache(any(), eq(true), any(), any(), anyOrNull())
     }
 
     @Test

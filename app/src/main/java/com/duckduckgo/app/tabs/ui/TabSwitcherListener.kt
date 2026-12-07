@@ -16,9 +16,32 @@
 
 package com.duckduckgo.app.tabs.ui
 
+import com.duckduckgo.app.browser.sandbox.SharedSandbox
+
 interface TabSwitcherListener {
     fun onNewTabRequested(fromOverflowMenu: Boolean)
     fun onTabSelected(tabId: String)
     fun onTabDeleted(position: Int, deletedBySwipe: Boolean)
+    fun onTabPinToggled(tabId: String)
+
+    /** The user asked for the tab's controls. [anchor] is the button the menu drops down from. */
+    fun onTabMoreRequested(tab: TabSwitcherItem.Tab, anchor: android.view.View)
+
     fun onTabMoved(from: Int, to: Int)
+
+    /** The tab at [from] was dropped onto the middle of the tab at [onto], which asks for the two to share a sandbox. */
+    fun onTabDroppedOnTab(from: Int, onto: Int)
+
+    fun onSandboxNewTabRequested(sandbox: SharedSandbox)
+
+    fun onSandboxRenamed(sandbox: SharedSandbox, name: String)
+
+    fun onSandboxDeleteRequested(sandbox: SharedSandbox)
+
+    fun onSandboxCollapseToggled(sandbox: SharedSandbox)
+
+    fun onSandboxVpnToggled(sandbox: SharedSandbox)
+
+    /** The user put a finger on a sandbox's drag handle. [holder] is the sandbox's header. */
+    fun onSandboxDragHandleTouched(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder)
 }

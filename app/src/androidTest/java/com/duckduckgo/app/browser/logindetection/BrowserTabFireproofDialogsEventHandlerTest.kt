@@ -66,7 +66,13 @@ class BrowserTabFireproofDialogsEventHandlerTest {
             .allowMainThreadQueries()
             .build()
         fireproofWebsiteDao = db.fireproofWebsiteDao()
-        val fireproofWebsiteRepositoryImpl = FireproofWebsiteRepositoryImpl(fireproofWebsiteDao, coroutineRule.testDispatcherProvider, mock())
+        val fireproofWebsiteRepositoryImpl =
+            FireproofWebsiteRepositoryImpl(
+                fireproofWebsiteDao,
+                coroutineRule.testDispatcherProvider,
+                mock(),
+                com.duckduckgo.app.tabs.pinned.NoPinnedTabs,
+            )
         testee = BrowserTabFireproofDialogsEventHandler(
             mockUserEventsStore,
             mockPixel,

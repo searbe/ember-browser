@@ -25,6 +25,7 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.duckchat.isEmptyDuckAiChat
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.omnibar.OmnibarType
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.tabs.transition.NewTabMotion
 import com.duckduckgo.app.browser.tabs.transition.NewTabTransitionConfigProvider
 import com.duckduckgo.app.di.AppCoroutineScope
@@ -42,7 +43,9 @@ import com.duckduckgo.app.tabs.model.TabRepository
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType.GRID
 import com.duckduckgo.app.tabs.model.TabSwitcherData.LayoutType.LIST
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.app.tabs.store.TabSwitcherDataStore
+import com.duckduckgo.app.tabs.ui.TabSwitcherItem.SandboxHeader
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.NormalTab
@@ -68,6 +71,7 @@ import com.duckduckgo.common.ui.tabs.SwipingTabsFeatureProvider
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.common.utils.SingleLiveEvent
 import com.duckduckgo.common.utils.extensions.combine
+import com.duckduckgo.common.utils.swap
 import com.duckduckgo.di.scopes.ActivityScope
 import com.duckduckgo.duckchat.api.DuckAiFeatureState
 import com.duckduckgo.duckchat.api.DuckAiSessionCallback
@@ -126,6 +130,8 @@ class TabSwitcherViewModel @Inject constructor(
     private val remoteMessageModel: RemoteMessageModel,
     private val tabManagerFeatureFlags: TabManagerFeatureFlags,
     private val newTabTransitionConfigProvider: NewTabTransitionConfigProvider,
+    private val pinnedTabs: PinnedTabs,
+    private val tabSandboxes: TabSandboxes,
 ) : ViewModel() {
 
     private val fireModeAvailable = fireModeAvailability.isAvailable()
@@ -189,7 +195,8 @@ class TabSwitcherViewModel @Inject constructor(
 
     private val tabSwitcherItemsFlow: Flow<TabItems> = tabRepositoryFlow.flatMapLatest { repo ->
         combine(
-            repo.flowTabs.debounce(100.milliseconds),
+            // Sandbox changes regroup the tabs without any tab changing in the database.
+            combine(repo.flowTabs.debounce(100.milliseconds), tabSandboxes.changes, isDraggingSandbox) { tabEntities, _, _ -> tabEntities },
             repo.flowSelectedTab,
             // Only the mode shapes the items; other view state changes would otherwise rebuild the whole list.
             _viewState.map { it.mode }.distinctUntilChanged(),
@@ -281,11 +288,12 @@ class TabSwitcherViewModel @Inject constructor(
     fun onNewTabRequested(
         fromOverflowMenu: Boolean = false,
         newTabRequestId: Long? = null,
+        alwaysCreate: Boolean = false,
     ) = viewModelScope.launch {
         tabRepository.getSelectedTab()?.tabId?.let { tabId ->
             duckAiSessionCallback.onExitIntent(tabId, DuckAiSessionExitTrigger.NEW_TAB_OPENED)
         }
-        val reusedTab = if (swipingTabsFeature.isEnabled) {
+        val reusedTab = if (swipingTabsFeature.isEnabled && !alwaysCreate) {
             tabs.firstOrNull { tabItem ->
                 tabItem.isNewTabPage && !tabItem.hasSourceTab
             }
@@ -460,9 +468,23 @@ class TabSwitcherViewModel @Inject constructor(
         triggerEmptySelectionMode()
     }
 
+    /**
+     * The pinned tab ids, and whether tabs can be pinned in the current browser mode.
+     */
+    val pinnedTabsState: Flow<Pair<Set<String>, Boolean>> =
+        combine(pinnedTabs.pinnedTabIds, currentMode) { ids, mode -> ids to (mode != BrowserMode.FIRE) }
+
+    fun onTabPinToggled(tabId: String) {
+        pinnedTabs.setPinned(tabId, !pinnedTabs.isPinned(tabId))
+    }
+
+    private fun isPinned(tabId: String): Boolean = currentMode.value != BrowserMode.FIRE && pinnedTabs.isPinned(tabId)
+
     // user has indicated they want to close all tabs
     fun onCloseAllTabsRequested() {
-        command.value = Command.CloseAllTabsRequest(tabs.size)
+        val closableCount = tabs.count { !isPinned(it.id) }
+        if (closableCount == 0) return
+        command.value = Command.CloseAllTabsRequest(closableCount)
 
         pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_PRESSED)
         pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_PRESSED_DAILY, type = Daily())
@@ -505,6 +527,8 @@ class TabSwitcherViewModel @Inject constructor(
             if (viewState.value.mode is Selection) {
                 unselectTabs(tabIds)
             }
+            val tabIds = tabIds.filterNot { isPinned(it) }
+            if (tabIds.isEmpty()) return@launch
 
             if (tabs.size == tabIds.size) {
                 pixel.fire(AppPixelName.TAB_MANAGER_MENU_CLOSE_ALL_TABS_CONFIRMED)
@@ -538,6 +562,7 @@ class TabSwitcherViewModel @Inject constructor(
         tab: Tab,
         swipeGestureUsed: Boolean = false,
     ) {
+        if (isPinned(tab.id)) return
         viewModelScope.launch {
             val isLastTab = tabs.size == 1
             if (isLastTab && currentMode.value != BrowserMode.FIRE) {
@@ -662,6 +687,7 @@ class TabSwitcherViewModel @Inject constructor(
     }
 
     fun onTabDraggingStarted() {
+        isDraggingTab = true
         viewModelScope.launch(dispatcherProvider.io()) {
             val params = mapOf("userState" to tabRepository.tabSwitcherData.first().userState.name)
             pixel.fire(AppPixelName.TAB_MANAGER_REARRANGE_TABS_DAILY, parameters = params, encodedParameters = emptyMap(), Daily())
@@ -801,6 +827,8 @@ class TabSwitcherViewModel @Inject constructor(
             duckAiTabIds.isNotEmpty() &&
             withContext(dispatcherProvider.io()) { tabManagerFeatureFlags.richDuckAiGridTabItem().isEnabled() }
 
+        if (!isDraggingTab) databaseOrder = tabEntities.map { it.tabId }.toMutableList()
+
         if (mode is Selection) {
             return tabEntities.map { entity ->
                 SelectableTab(
@@ -810,7 +838,7 @@ class TabSwitcherViewModel @Inject constructor(
                     title = tabTitleResolver.resolveTitle(entity, browserMode),
                     isRichDuckAiCard = shouldUseRichDuckAiCards && entity.tabId in duckAiTabIds,
                 )
-            }
+            }.let { groupedBySandbox(it, browserMode) }
         }
 
         val tabs = tabEntities.map { entity ->
@@ -825,10 +853,52 @@ class TabSwitcherViewModel @Inject constructor(
 
         return if (!isTrackersAnimationInfoPanelHidden && browserMode != BrowserMode.FIRE) {
             val trackerCountForLast7Days = webTrackersBlockedHistory.trackerCountForLast7Days()
-            listOf(TrackersAnimationInfoPanel(trackerCountForLast7Days)) + tabs
+            listOf(TrackersAnimationInfoPanel(trackerCountForLast7Days)) + groupedBySandbox(tabs, browserMode)
         } else {
-            tabs
+            groupedBySandbox(tabs, browserMode)
         }
+    }
+
+    /**
+     * Tabs with storage of their own come first, in their usual order. Each shared sandbox follows as a section:
+     * a header and the tabs in it, so it is plain which tabs share cookies and storage.
+     */
+    private fun groupedBySandbox(tabs: List<Tab>, browserMode: BrowserMode): List<TabSwitcherItem> {
+        val sandboxes = if (browserMode == BrowserMode.FIRE) emptyList() else tabSandboxes.sharedSandboxes()
+        if (sandboxes.isEmpty()) return tabs
+        val profiles = sandboxes.map { it.profile }.toSet()
+        val bySandbox = tabs.groupBy { tab -> tabSandboxes.sandboxOf(tab.id)?.takeIf { it in profiles } }
+        return bySandbox[null].orEmpty() + sandboxes.flatMap { sandbox ->
+            val members = bySandbox[sandbox.profile].orEmpty()
+            val collapsed = tabSandboxes.isCollapsed(sandbox)
+            // While a sandbox is dragged every section folds up, so sandboxes only have each other to move past.
+            val header = SandboxHeader(sandbox, members.size, collapsed, tabSandboxes.usesVpn(sandbox))
+            listOf(header) + if (collapsed || isDraggingSandbox.value) emptyList() else members
+        }
+    }
+
+    private val isDraggingSandbox = MutableStateFlow(false)
+
+    fun onSandboxDragChanged(dragging: Boolean) {
+        isDraggingSandbox.value = dragging
+    }
+
+    private var isDraggingTab = false
+
+    // Tab ids in the order the database keeps them, which the sections above rearrange for display.
+    private var databaseOrder = mutableListOf<String>()
+
+    /** Moves [movedTabId] to where [targetTabId] is. The two are neighbours on screen, but not always in the database. */
+    fun onTabMoved(movedTabId: String, targetTabId: String) {
+        val from = databaseOrder.indexOf(movedTabId)
+        val to = databaseOrder.indexOf(targetTabId)
+        if (from < 0 || to < 0) return
+        databaseOrder = databaseOrder.swap(from, to).toMutableList()
+        onTabMoved(from, to)
+    }
+
+    fun onTabDraggingFinished() {
+        isDraggingTab = false
     }
 
     private fun TabEntity.isDuckAi(): Boolean {

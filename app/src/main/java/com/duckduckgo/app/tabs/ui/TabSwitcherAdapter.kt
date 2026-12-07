@@ -23,13 +23,16 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.AttrRes
 import androidx.annotation.VisibleForTesting
+import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.AsyncListDiffer
@@ -47,6 +50,7 @@ import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.databinding.ItemDuckAiTabGridBinding
 import com.duckduckgo.app.browser.databinding.ItemTabGridBinding
 import com.duckduckgo.app.browser.databinding.ItemTabListBinding
+import com.duckduckgo.app.browser.databinding.ItemTabSandboxHeaderBinding
 import com.duckduckgo.app.browser.databinding.ItemTabSwitcherAnimationInfoPanelBinding
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
@@ -67,10 +71,12 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Compa
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.GRID_TAB
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.LIST_TAB
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.RICH_DUCK_AI_GRID
+import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SANDBOX_HEADER
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SELECTABLE_DUCK_AI_GRID
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SELECTABLE_DUCK_AI_LIST
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.SELECTABLE_RICH_DUCK_AI_GRID
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.TRACKER_ANIMATION_TILE_INFO_PANEL
+import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.Companion.VPN_OFF_ALPHA
 import com.duckduckgo.app.tabs.ui.TabSwitcherAdapter.TabSwitcherViewHolder.TabViewHolder
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.Tab.DuckAiTab
@@ -79,9 +85,12 @@ import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Com
 import com.duckduckgo.app.tabs.ui.TabSwitcherItem.TrackersAnimationInfoPanel.Companion.ANIMATED_TILE_NO_REPLACE_ALPHA
 import com.duckduckgo.common.ui.isRebrandAreaEnabled
 import com.duckduckgo.common.ui.view.alignToFirstLine
+import com.duckduckgo.common.ui.view.getColorFromAttr
 import com.duckduckgo.common.ui.view.gone
 import com.duckduckgo.common.ui.view.hide
+import com.duckduckgo.common.ui.view.hideKeyboard
 import com.duckduckgo.common.ui.view.show
+import com.duckduckgo.common.ui.view.showKeyboard
 import com.duckduckgo.common.ui.view.toPx
 import com.duckduckgo.common.utils.DispatcherProvider
 import com.duckduckgo.common.utils.swap
@@ -122,6 +131,8 @@ class TabSwitcherAdapter(
     var isFullUrlEnabled: Boolean = true
 
     private var layoutType: LayoutType = GRID
+    private var pinnedTabIds: Set<String> = emptySet()
+    private var isPinningEnabled: Boolean = false
     private var onAnimationTileCloseClickListener: (() -> Unit)? = null
 
     private val differ = AsyncListDiffer(this, TabSwitcherItemDiffCallback(isDragging = { isDragging }))
@@ -173,6 +184,7 @@ class TabSwitcherAdapter(
                 }
                 TabSwitcherViewHolder.TrackerAnimationInfoPanelViewHolder(binding)
             }
+            SANDBOX_HEADER -> TabSwitcherViewHolder.SandboxHeaderViewHolder(ItemTabSandboxHeaderBinding.inflate(inflater, parent, false))
             else -> throw IllegalArgumentException("Unknown viewType: $viewType")
         }
     }
@@ -196,6 +208,7 @@ class TabSwitcherAdapter(
                 LIST -> LIST_TAB
             }
             is TabSwitcherItem.TrackersAnimationInfoPanel -> TRACKER_ANIMATION_TILE_INFO_PANEL
+            is TabSwitcherItem.SandboxHeader -> SANDBOX_HEADER
         }
 
     override fun getItemCount(): Int = differ.currentList.size
@@ -216,6 +229,9 @@ class TabSwitcherAdapter(
             }
             is TabSwitcherViewHolder.RichDuckAiGridViewHolder -> {
                 bindRichDuckAiGridTab(holder, differ.currentList[position] as Tab)
+            }
+            is TabSwitcherViewHolder.SandboxHeaderViewHolder -> {
+                bindSandboxHeader(holder, differ.currentList[position] as TabSwitcherItem.SandboxHeader)
             }
             is TabSwitcherViewHolder.TrackerAnimationInfoPanelViewHolder -> {
                 val trackersAnimationInfoPanel = differ.currentList[position] as TabSwitcherItem.TrackersAnimationInfoPanel
@@ -238,6 +254,38 @@ class TabSwitcherAdapter(
             }
             else -> throw IllegalArgumentException("Unknown ViewHolder type: $holder")
         }
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun updatePinnedTabs(pinnedTabIds: Set<String>, isPinningEnabled: Boolean) {
+        if (this.pinnedTabIds == pinnedTabIds && this.isPinningEnabled == isPinningEnabled) return
+        this.pinnedTabIds = pinnedTabIds
+        this.isPinningEnabled = isPinningEnabled
+        notifyDataSetChanged()
+    }
+
+    fun isPinned(tabId: String): Boolean = isPinningEnabled && tabId in pinnedTabIds
+
+    /**
+     * The pin shows only on a pinned tab, as a reminder that can be tapped to unpin. Everything a tab can have
+     * done to it, pinning included, is behind the more button.
+     */
+    private fun bindPin(holder: TabViewHolder, tab: Tab) {
+        val pin = holder.rootView.findViewById<ImageView>(R.id.pin) ?: return
+        val more = holder.rootView.findViewById<ImageView>(R.id.more)
+        val hasControls = isPinningEnabled && tab !is SelectableTab
+        val pinned = hasControls && tab.id in pinnedTabIds
+        // In selection mode both keep their width so the title still ends before the selection indicator.
+        if (tab is SelectableTab) pin.hide() else pin.isVisible = pinned
+        pin.setImageResource(R.drawable.ic_pin_solid_16)
+        pin.contentDescription = pin.resources.getString(R.string.tabUnpinContentDescription)
+        pin.setOnClickListener { itemClickListener.onTabPinToggled(tab.id) }
+        if (pinned) {
+            holder.close.isClickable = false
+            holder.close.gone()
+        }
+        more?.isVisible = hasControls
+        more?.setOnClickListener { itemClickListener.onTabMoreRequested(tab, it) }
     }
 
     @VisibleForTesting
@@ -263,6 +311,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -279,6 +328,7 @@ class TabSwitcherAdapter(
         loadFavicon(tab.tabEntity, glide, holder.favicon, holder)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -295,6 +345,7 @@ class TabSwitcherAdapter(
         updateUnreadIndicator(holder, tab.tabEntity)
         loadTabPreviewImage(tab.tabEntity, glide, holder.tabPreview, holder)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -311,6 +362,7 @@ class TabSwitcherAdapter(
         holder.favicon.setImageResource(CommonR.drawable.ic_duck_ai_color_24)
         updateUnreadIndicator(holder, tab.tabEntity)
         loadSelectionState(holder, tab)
+        bindPin(holder, tab)
         attachTabClickListeners(
             tabViewHolder = holder,
             bindingAdapterPosition = { holder.bindingAdapterPosition },
@@ -661,6 +713,67 @@ class TabSwitcherAdapter(
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindSandboxHeader(holder: TabSwitcherViewHolder.SandboxHeaderViewHolder, header: TabSwitcherItem.SandboxHeader) {
+        val context = holder.binding.root.context
+        val sandbox = header.sandbox
+        with(holder.binding) {
+            sandboxCollapse.setImageResource(if (header.collapsed) CommonR.drawable.ic_chevron_right_24 else CommonR.drawable.ic_chevron_down_24)
+            sandboxCollapse.contentDescription =
+                context.getString(if (header.collapsed) R.string.sandboxHeaderExpand else R.string.sandboxHeaderCollapse, sandbox.name)
+            sandboxCollapse.setOnClickListener { itemClickListener.onSandboxCollapseToggled(sandbox) }
+            // Solid and in the accent colour while the sandbox's tabs use the VPN, faint while they do not.
+            sandboxVpn.alpha = if (header.usesVpn) 1f else VPN_OFF_ALPHA
+            sandboxVpn.setColorFilter(
+                context.getColorFromAttr(if (header.usesVpn) CommonR.attr.daxColorAccentBlue else CommonR.attr.daxColorPrimaryIcon),
+            )
+            sandboxVpn.contentDescription = context.getString(if (header.usesVpn) R.string.vpnSandboxOn else R.string.vpnSandboxOff, sandbox.name)
+            sandboxVpn.setOnClickListener { itemClickListener.onSandboxVpnToggled(sandbox) }
+            sandboxTabCount.text = header.tabCount.toString()
+            sandboxTabCount.isVisible = header.collapsed
+            sandboxIcon.contentDescription = context.getString(R.string.sandboxHeaderMove, sandbox.name)
+            sandboxIcon.setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) itemClickListener.onSandboxDragHandleTouched(holder)
+                false
+            }
+            // The name is edited in place. A fireproofed site's sandbox is named after the site and goes when the fireproofing does.
+            sandboxName.setOnFocusChangeListener(null)
+            sandboxName.setOnEditorActionListener(null)
+            if (sandboxName.text.toString() != sandbox.name) sandboxName.setText(sandbox.name)
+            sandboxName.isEnabled = !sandbox.fireproofed
+            sandboxRename.isVisible = !sandbox.fireproofed
+            sandboxRename.contentDescription = context.getString(R.string.sandboxHeaderRename, sandbox.name)
+            sandboxRename.setOnClickListener {
+                sandboxName.requestFocus()
+                sandboxName.setSelection(sandboxName.text.length)
+                sandboxName.showKeyboard()
+            }
+            sandboxDelete.isVisible = true
+            val commit = {
+                val typed = sandboxName.text.toString().trim()
+                if (typed.isEmpty()) {
+                    sandboxName.setText(
+                        sandbox.name,
+                    )
+                } else if (typed != sandbox.name) itemClickListener.onSandboxRenamed(sandbox, typed)
+            }
+            sandboxName.setOnEditorActionListener { view, actionId, _ ->
+                // A hardware Enter key arrives as IME_NULL, the on-screen keyboard's tick as IME_ACTION_DONE.
+                if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL) {
+                    commit()
+                    view.clearFocus()
+                    view.hideKeyboard()
+                }
+                true
+            }
+            sandboxName.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commit() }
+            sandboxNewTab.contentDescription = context.getString(R.string.sandboxHeaderNewTab, sandbox.name)
+            sandboxNewTab.setOnClickListener { itemClickListener.onSandboxNewTabRequested(sandbox) }
+            sandboxDelete.contentDescription = context.getString(R.string.sandboxHeaderDelete, sandbox.name)
+            sandboxDelete.setOnClickListener { itemClickListener.onSandboxDeleteRequested(sandbox) }
+        }
+    }
+
     fun updateData(updatedList: List<TabSwitcherItem>, onDataUpdated: Runnable? = null) {
         differ.submitList(updatedList, onDataUpdated)
     }
@@ -719,6 +832,8 @@ class TabSwitcherAdapter(
             const val GRID_TAB = 0
             const val LIST_TAB = 1
             const val TRACKER_ANIMATION_TILE_INFO_PANEL = 2
+            const val SANDBOX_HEADER = 9
+            const val VPN_OFF_ALPHA = 0.35f
             const val DUCK_AI_GRID = 3
             const val DUCK_AI_LIST = 4
             const val SELECTABLE_DUCK_AI_GRID = 5
@@ -821,6 +936,8 @@ class TabSwitcherAdapter(
                 url = binding.url,
             )
         }
+
+        class SandboxHeaderViewHolder(val binding: ItemTabSandboxHeaderBinding) : TabSwitcherViewHolder(binding.root)
 
         data class TrackerAnimationInfoPanelViewHolder(
             val binding: ItemTabSwitcherAnimationInfoPanelBinding,

@@ -146,6 +146,18 @@ class BrowserMenuBottomSheet(
     val findInPageMenuItem: MenuItemView
         get() = binding.findInPageMenuItem
 
+    val fullScreenMenuItem: MenuItemView
+        get() = binding.fullScreenMenuItem
+
+    val userAgentMenuItem: MenuItemView
+        get() = binding.userAgentMenuItem
+
+    val browserVpnMenuItem: MenuItemView
+        get() = binding.browserVpnMenuItem
+
+    val sandboxMenuItem: MenuItemView
+        get() = binding.sandboxMenuItem
+
     val autofillMenuItem: MenuItemView
         get() = binding.autofillMenuItem
 
@@ -264,6 +276,8 @@ class BrowserMenuBottomSheet(
         menuItemsContainer.children.forEach { menuItem ->
             menuItem.gone()
         }
+        // The browser's own VPN is reachable from every kind of page.
+        browserVpnMenuItem.isVisible = true
     }
 
     private fun showCommonItems() {
@@ -332,6 +346,9 @@ class BrowserMenuBottomSheet(
         )
 
         findInPageMenuItem.isVisible = viewState.canFindInPage
+        fullScreenMenuItem.isVisible = viewState.canFindInPage
+        userAgentMenuItem.isVisible = viewState.canChangeBrowsingMode
+        sandboxMenuItem.isVisible = viewState.canChangeBrowsingMode
         addToHomeMenuItem.isVisible = viewState.addToHomeVisible && viewState.addToHomeEnabled
         privacyProtectionMenuItem.isVisible = viewState.canChangePrivacyProtection
         val privacyProtectionLabel = context.getText(
@@ -345,7 +362,8 @@ class BrowserMenuBottomSheet(
         privacyProtectionMenuItem.setIcon(
             if (viewState.isPrivacyProtectionDisabled) drawable.ic_shield_24 else drawable.ic_shield_disabled_24,
         )
-        brokenSiteMenuItem.isVisible = viewState.canReportSite
+        // Ember sends nothing to DuckDuckGo, so a report would go nowhere.
+        brokenSiteMenuItem.isVisible = false
 
         autofillMenuItem.isVisible = viewState.showAutofill
 

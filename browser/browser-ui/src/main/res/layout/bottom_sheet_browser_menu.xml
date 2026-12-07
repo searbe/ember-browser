@@ -193,12 +193,47 @@
                 app:primaryText="@string/browserMenuFindInPage" />
 
             <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/fullScreenMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_fullscreen_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuFullScreen" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
                 android:id="@+id/changeBrowsingModeMenuItem"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:iconDrawable="@drawable/ic_device_desktop_24"
                 app:menuSize="medium"
                 app:primaryText="@string/browserMenuDesktopSite" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/userAgentMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_device_mobile_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuUserAgent" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/browserVpnMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:iconDrawable="@drawable/ic_shield_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuVpn" />
+
+            <com.duckduckgo.common.ui.view.MenuItemView
+                android:id="@+id/sandboxMenuItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:iconDrawable="@drawable/ic_sandbox_menu_24"
+                app:menuSize="medium"
+                app:primaryText="@string/browserMenuSandbox" />
 
             <com.duckduckgo.common.ui.view.MenuItemView
                 android:id="@+id/openInAppMenuItem"

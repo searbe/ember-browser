@@ -21,6 +21,8 @@ import com.duckduckgo.app.browser.WebDataManager
 import com.duckduckgo.app.browser.api.WebViewCapabilityChecker
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
 import com.duckduckgo.app.browser.favicon.FaviconManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessions
+import com.duckduckgo.app.browser.payments.PaymentRequestSites
 import com.duckduckgo.app.fire.AndroidAppCacheClearer
 import com.duckduckgo.app.fire.AppCacheClearer
 import com.duckduckgo.app.fire.BackgroundTimeKeeper
@@ -85,6 +87,8 @@ object PrivacyModule {
         duckAiHostProvider: DuckAiHostProvider,
         siteDataCleaner: SiteDataCleaner,
         sitePreferencesDataClearer: SitePreferencesDataClearer,
+        paymentRequestSites: PaymentRequestSites,
+        googleSessions: GoogleSessions,
     ): ClearDataAction {
         // TODO: Burns currently only clear @RegularMode tabs. Cross-mode tab clearing will be
         // handled as part of the data-clearing fire-mode work.
@@ -109,6 +113,8 @@ object PrivacyModule {
             duckAiHostProvider,
             siteDataCleaner,
             sitePreferencesDataClearer,
+            paymentRequestSites,
+            googleSessions,
         )
     }
 

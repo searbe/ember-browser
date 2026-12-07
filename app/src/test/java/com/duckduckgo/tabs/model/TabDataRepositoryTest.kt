@@ -27,6 +27,7 @@ import com.duckduckgo.app.browser.DuckDuckGoUrlDetector
 import com.duckduckgo.app.browser.certificates.BypassedSSLCertificatesRepository
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.omnibar.StandardizedLeadingIconFeatureToggle
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.session.WebViewSessionStorage
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.fire.store.TabVisitedSitesRepository
@@ -41,6 +42,7 @@ import com.duckduckgo.app.tabs.model.PageTitleFetcher
 import com.duckduckgo.app.tabs.model.TabDataRepository
 import com.duckduckgo.app.tabs.model.TabEntity
 import com.duckduckgo.app.tabs.model.TabSelectionEntity
+import com.duckduckgo.app.tabs.pinned.PinnedTabs
 import com.duckduckgo.app.tabs.store.TabSwitcherDataStore
 import com.duckduckgo.app.trackerdetection.EntityLookup
 import com.duckduckgo.browsermode.api.BrowserMode
@@ -58,6 +60,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -816,6 +819,95 @@ class TabDataRepositoryTest {
         assertEquals("http://example.com", reinsertedTab?.url)
         assertEquals("Example", reinsertedTab?.title)
         db.close()
+    }
+
+    @Test
+    fun whenTabsAreDeletedThenTheyLeaveTheirSandboxes() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository().apply { this.tabSandboxes = sandboxes }
+
+        testee.delete(TabEntity(tabId = "a", position = 0))
+        testee.deleteTabs(listOf("b"))
+
+        verify(sandboxes).leave("a")
+        verify(sandboxes).leave("b")
+    }
+
+    @Test
+    fun whenAllTabsAreDeletedThenOnlyPinnedTabsStaySandboxed() = runTest {
+        val sandboxes: TabSandboxes = mock()
+        val testee = tabDataRepository().apply {
+            this.pinnedTabs = pinned("pinned")
+            this.tabSandboxes = sandboxes
+        }
+
+        testee.deleteAll()
+
+        verify(sandboxes).leaveAllExcept(setOf("pinned"))
+    }
+
+    @Test
+    fun whenTabIsPinnedThenMarkDeletableDoesNothing() = runTest {
+        val testee = tabDataRepository().apply { this.pinnedTabs = pinned("tabid") }
+        val tab = TabEntity(tabId = "tabid", position = 0)
+
+        testee.markDeletable(tab)
+        testee.markDeletable(listOf("tabid"))
+
+        verify(mockDao, never()).markTabAsDeletable(any())
+        verify(mockDao, never()).markTabsAsDeletable(any())
+    }
+
+    @Test
+    fun whenSomeTabsArePinnedThenOnlyTheOthersAreMarkedDeletableOrDeleted() = runTest {
+        val testee = tabDataRepository().apply { this.pinnedTabs = pinned("pinned") }
+
+        testee.markDeletable(listOf("pinned", "other"))
+        testee.deleteTabs(listOf("pinned", "other"))
+
+        verify(mockDao).markTabsAsDeletable(listOf("other"))
+        verify(mockDao).deleteTabsAndUpdateSelection(listOf("other"))
+    }
+
+    @Test
+    fun whenTabIsPinnedThenDeleteAndReplaceDoNothing() = runTest {
+        val testee = tabDataRepository().apply { this.pinnedTabs = pinned("tabid") }
+        val tab = TabEntity(tabId = "tabid", position = 0)
+
+        testee.delete(tab)
+        testee.deleteTabs(listOf("tabid"))
+        testee.replaceTabWithNewTab("tabid", "https://example.com")
+
+        verify(mockDao, never()).deleteTabAndUpdateSelection(any())
+        verify(mockDao, never()).deleteTabsAndUpdateSelection(any())
+        verify(mockDao, never()).replaceTab(any(), any())
+    }
+
+    @Test
+    fun whenTabsArePinnedThenDeleteAllKeepsThem() = runTest {
+        whenever(mockDao.tabIdsExcept(listOf("pinned"))).thenReturn(listOf("a", "b"))
+        val testee = tabDataRepository().apply { this.pinnedTabs = pinned("pinned") }
+
+        testee.deleteAll()
+
+        verify(mockDao, never()).deleteAllTabs()
+        verify(mockDao).deleteTabsAndUpdateSelection(listOf("a", "b"))
+    }
+
+    @Test
+    fun whenNoTabsArePinnedThenDeleteAllDeletesEveryTab() = runTest {
+        val testee = tabDataRepository()
+
+        testee.deleteAll()
+
+        verify(mockDao).deleteAllTabs()
+    }
+
+    private fun pinned(vararg tabIds: String): PinnedTabs = object : PinnedTabs {
+        override val pinnedTabIds = MutableStateFlow(tabIds.toSet())
+        override fun isPinned(tabId: String) = tabId in tabIds
+        override fun setPinned(tabId: String, pinned: Boolean) = Unit
+        override fun pinnedHosts(): List<String> = emptyList()
     }
 
     @Test

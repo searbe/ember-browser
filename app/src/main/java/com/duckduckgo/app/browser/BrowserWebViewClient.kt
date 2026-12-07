@@ -58,6 +58,7 @@ import com.duckduckgo.app.browser.applinks.AppSchemeInterceptionFeature
 import com.duckduckgo.app.browser.certificates.rootstore.CertificateValidationState
 import com.duckduckgo.app.browser.certificates.rootstore.TrustedCertificateStore
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
 import com.duckduckgo.app.browser.logindetection.DOMLoginDetector
 import com.duckduckgo.app.browser.logindetection.WebNavigationEvent
@@ -73,6 +74,7 @@ import com.duckduckgo.app.browser.pageload.PageLoadWideEvent
 import com.duckduckgo.app.browser.pageload.RealPageLoadTimeoutWatchdog
 import com.duckduckgo.app.browser.pageloadpixel.PageLoadedHandler
 import com.duckduckgo.app.browser.pageloadpixel.firstpaint.PagePaintedHandler
+import com.duckduckgo.app.browser.payments.PaymentRequestController
 import com.duckduckgo.app.browser.print.PrintInjector
 import com.duckduckgo.app.browser.trafficquality.AndroidFeaturesHeaderPlugin
 import com.duckduckgo.app.browser.uriloaded.UriLoadedManager
@@ -103,6 +105,7 @@ import logcat.LogPriority.INFO
 import logcat.LogPriority.VERBOSE
 import logcat.LogPriority.WARN
 import logcat.logcat
+import java.io.ByteArrayInputStream
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -272,6 +275,18 @@ class BrowserWebViewClient @Inject constructor(
         return parallelRequestCounter.get()
     }
 
+    var paymentRequests: PaymentRequestController? = null
+    var googleSession: GoogleSessionController? = null
+
+    /**
+     * Asked before every request the page makes. Returns false while the tab has no route to the network it is
+     * allowed to use, and the request is then answered here without being sent. May be called on any thread.
+     */
+    var routeGate: ((WebResourceRequest) -> Boolean)? = null
+
+    /** Asked about every link the user follows. Returns true if the tab will load the address itself, in other storage. */
+    var siteSandboxSwitch: ((Uri) -> Boolean)? = null
+
     /**
      * This is the method of url overriding available from API 24 onwards
      */
@@ -281,12 +296,20 @@ class BrowserWebViewClient @Inject constructor(
         request: WebResourceRequest,
     ): Boolean {
         val url = request.url
-        val isMainFrameRedirect = request.isForMainFrame && request.isRedirect
+        val isRedirect = request.isRedirect
+        val hasGesture = request.hasGesture()
+        val isMainFrameRedirect = request.isForMainFrame && isRedirect
         // Reported before the override logic so a reload issued from inside it is not undone by the cancellation below.
         if (isMainFrameRedirect) {
             pageLoadTimeoutWatchdog.onRedirect(url.toString())
         }
-        val overridden = shouldOverride(view, url, request.isForMainFrame, request.isRedirect, request.hasGesture())
+        // Redirects are left alone so that sign-in flows passing through a fireproofed site stay in one tab's storage.
+        val switchesSandbox = request.isForMainFrame && !isRedirect && hasGesture && siteSandboxSwitch?.invoke(url) == true
+        val overridden = switchesSandbox || shouldOverride(view, url, request.isForMainFrame, isRedirect, hasGesture)
+        if (request.isForMainFrame && !overridden) {
+            paymentRequests?.onMainFrameNavigation(view, url.toString())
+            googleSession?.onMainFrameNavigation(url.toString())
+        }
         if (request.isForMainFrame) {
             webViewClientListener?.onMainFrameNavigationDecided(loadsInThisTab = !overridden)
         }
@@ -663,6 +686,13 @@ class BrowserWebViewClient @Inject constructor(
         pageCommitVisibleFired = false
         recompositeScheduled = false
 
+        // Loads that skip shouldOverrideUrlLoading (history, redirects from script) reach here with the page
+        // already on its way, so a site that has the API switched on is loaded again to get it.
+        if (paymentRequests?.onMainFrameNavigation(webView, url) == true) {
+            webView.reload()
+        }
+        googleSession?.onMainFrameNavigation(url)
+
         // Handle app-scheme URLs that bypass shouldOverrideUrlLoading (e.g., window.open with intent:// URLs)
         if (url != null && interceptAppSchemeUrl(webView, url)) {
             logcat { "interceptAppSchemeUrl: intercepted $url in onPageStarted, returning early" }
@@ -938,6 +968,17 @@ class BrowserWebViewClient @Inject constructor(
     override fun shouldInterceptRequest(
         webView: WebView,
         request: WebResourceRequest,
+    ): WebResourceResponse? {
+        if (routeGate?.invoke(request) == false) {
+            return WebResourceResponse("text/plain", "utf-8", HTTP_UNAVAILABLE, "No route", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        return interceptRequest(webView, request)
+    }
+
+    @WorkerThread
+    private fun interceptRequest(
+        webView: WebView,
+        request: WebResourceRequest,
     ): WebResourceResponse? =
         runBlocking {
             val documentUrl = withContext(dispatcherProvider.main()) {
@@ -950,6 +991,10 @@ class BrowserWebViewClient @Inject constructor(
                     pageLoadTimeoutWatchdog.onMainFrameRequest(request.url.toString())
                 }
                 if (request.isForMainFrame && !request.isSpeculativeLoad()) updateGesturedPost(request, webView.url)
+                request.url?.let { url ->
+                    if (PaymentRequestController.isGooglePayScript(url)) paymentRequests?.onPaymentAttempted()
+                    googleSession?.onResourceRequested(url)
+                }
                 webView.url
             }
             logcat(VERBOSE) { "Intercepting resource ${request.url} type:${request.method} on page $documentUrl" }
@@ -1227,6 +1272,8 @@ class BrowserWebViewClient @Inject constructor(
 
     companion object {
         val parallelRequestCounter = AtomicInteger(0)
+
+        private const val HTTP_UNAVAILABLE = 503
 
         // Identifies each navigation that starts a page load wide event flow, so a measurement reported once that
         // navigation may already be over cannot be attributed to a later one. Static, because a tab's client is

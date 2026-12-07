@@ -66,6 +66,7 @@ import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.IncludeCustomTabToolbarBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
 import com.duckduckgo.app.browser.databinding.IncludeNewCustomTabToolbarBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.menu.showBrowserMenuIcon
 import com.duckduckgo.app.browser.nativeinput.applyDuckAiIconStyling
 import com.duckduckgo.app.browser.omnibar.Omnibar.ItemPressedListener
@@ -97,6 +98,7 @@ import com.duckduckgo.app.browser.omnibar.model.Decoration.Mode
 import com.duckduckgo.app.browser.omnibar.model.Decoration.PrivacyShieldChanged
 import com.duckduckgo.app.browser.omnibar.model.Decoration.QueueCookiesAnimation
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.app.browser.progressbar.PageLoadProgressBar
 import com.duckduckgo.app.clipboard.ClipboardInteractor
 import com.duckduckgo.app.global.view.renderIfChanged
@@ -342,6 +344,16 @@ class OmnibarLayout @JvmOverloads constructor(
     internal val fireIconImageView: ImageView by lazy { findViewById(R.id.fireIconImageView) }
     internal val placeholder: View by lazy { findViewById(R.id.placeholder) }
     internal val voiceSearchButton: ImageView by lazy { findViewById(R.id.voiceSearchButton) }
+    private val paymentRequestButton: ImageView by lazy { findViewById(R.id.paymentRequestButton) }
+    private var paymentRequestState = PaymentRequestState.HIDDEN
+    private var paymentRequestButtonAllowed = false
+    private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
+    private var tabSandboxed = false
+    private val vpnButton: ImageView by lazy { findViewById(R.id.vpnButton) }
+    private var vpnDescription: String? = null
+    private var vpnLive = false
+    private val googleSessionButton: ImageView by lazy { findViewById(R.id.googleSessionButton) }
+    private var googleSessionState = GoogleSessionState.HIDDEN
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
     internal val omniBarButtonTransitionSet: TransitionSet by lazy {
         TransitionSet().apply {
@@ -532,6 +544,18 @@ class OmnibarLayout @JvmOverloads constructor(
         }
         voiceSearchButton.setOnClickListener {
             omnibarItemPressedListener?.onVoiceSearchPressed()
+        }
+        paymentRequestButton.setOnClickListener {
+            omnibarItemPressedListener?.onPaymentRequestPressed()
+        }
+        sandboxButton.setOnClickListener {
+            omnibarItemPressedListener?.onSandboxPressed()
+        }
+        vpnButton.setOnClickListener {
+            omnibarItemPressedListener?.onVpnPressed()
+        }
+        googleSessionButton.setOnClickListener {
+            omnibarItemPressedListener?.onGoogleSessionPressed()
         }
         duckAIHeader.setOnClickListener {
             viewModel.onDuckAiHeaderClicked()
@@ -761,6 +785,46 @@ class OmnibarLayout @JvmOverloads constructor(
         }
     }
 
+    override fun setPaymentRequestState(state: PaymentRequestState) {
+        paymentRequestState = state
+        renderPaymentRequestButton()
+    }
+
+    override fun setVpnIndicator(live: Boolean, description: String?) {
+        vpnLive = live
+        vpnDescription = description
+        renderPaymentRequestButton()
+    }
+
+    override fun setTabSandboxed(sandboxed: Boolean) {
+        tabSandboxed = sandboxed
+        renderPaymentRequestButton()
+    }
+
+    override fun setGoogleSessionState(state: GoogleSessionState) {
+        googleSessionState = state
+        renderPaymentRequestButton()
+    }
+
+    private fun renderPaymentRequestButton() {
+        sandboxButton.isVisible = paymentRequestButtonAllowed && tabSandboxed
+        vpnButton.isVisible = paymentRequestButtonAllowed && vpnDescription != null
+        vpnButton.alpha = if (vpnLive) 1f else VPN_WAITING_ALPHA
+        vpnButton.contentDescription = vpnDescription
+        val googleConnected = googleSessionState == GoogleSessionState.CONNECTED
+        googleSessionButton.isVisible = paymentRequestButtonAllowed && googleSessionState != GoogleSessionState.HIDDEN
+        googleSessionButton.setImageResource(if (googleConnected) R.drawable.ic_account_solid_24 else R.drawable.ic_account_24)
+        googleSessionButton.contentDescription = context.getString(
+            if (googleConnected) R.string.googleSessionConnectedContentDescription else R.string.googleSessionAvailableContentDescription,
+        )
+        val enabled = paymentRequestState == PaymentRequestState.ENABLED
+        paymentRequestButton.isVisible = paymentRequestButtonAllowed && paymentRequestState != PaymentRequestState.HIDDEN
+        paymentRequestButton.setImageResource(if (enabled) R.drawable.ic_pay_solid_24 else R.drawable.ic_pay_24)
+        paymentRequestButton.contentDescription = context.getString(
+            if (enabled) R.string.paymentRequestDisableContentDescription else R.string.paymentRequestEnableContentDescription,
+        )
+    }
+
     fun renderButtons(viewState: ViewState) {
         val newTransitionState =
             TransitionState(
@@ -769,7 +833,8 @@ class OmnibarLayout @JvmOverloads constructor(
                 showFireIcon = viewState.showFireIcon && !viewState.showFindInPage,
                 showBrowserMenu = viewState.showBrowserMenu && !viewState.showFindInPage,
                 showBrowserMenuHighlight = viewState.showBrowserMenuHighlight,
-                showChatMenu = viewState.showChatMenu,
+                // Ember keeps Duck.ai out of the address bar. It is opened from the browser menu.
+                showChatMenu = false,
                 showSpacer = viewState.showVoiceSearch,
                 showDuckSidebar = viewState.showDuckAISidebar,
                 showDuckAiBack = viewState.showDuckAiBack,
@@ -792,6 +857,10 @@ class OmnibarLayout @JvmOverloads constructor(
         }
 
         voiceSearchButton.isVisible = viewState.showVoiceSearch
+        val showsPageAddress = viewState.leadingIconState == OmnibarLayoutViewModel.LeadingIconState.PrivacyShield ||
+            viewState.leadingIconState == OmnibarLayoutViewModel.LeadingIconState.Globe
+        paymentRequestButtonAllowed = viewState.viewMode is ViewMode.Browser && !viewState.showFindInPage && showsPageAddress
+        renderPaymentRequestButton()
         tabsMenu.isVisible = newTransitionState.showTabsMenu
         // The fire/+ slot is shared: in a Duck.ai chat the + icon takes over from fire as the
         // leading action, but only when the native chat input is enabled. Users with the
@@ -812,7 +881,7 @@ class OmnibarLayout @JvmOverloads constructor(
         browserMenuImageView.showBrowserMenuIcon(newTransitionState.showBrowserMenuHighlight)
         aiChatMenu?.isVisible = newTransitionState.showChatMenu
         applyAiChatMenuStyling(viewState.showContextualSheetIcon)
-        aiChatDivider.isVisible = viewState.showVoiceSearch && viewState.showChatMenu
+        aiChatDivider.isVisible = false
         duckAISidebar.isVisible = newTransitionState.showDuckSidebar
         duckAiBack.isVisible = newTransitionState.showDuckAiBack
 
@@ -1599,6 +1668,7 @@ class OmnibarLayout @JvmOverloads constructor(
     companion object {
         private const val EASTER_EGG_ANIMATION_DELAY_MS = 1000L
         private const val LOCKED_INPUT_ALPHA = 0.4f
+        private const val VPN_WAITING_ALPHA = 0.35f
     }
 }
 

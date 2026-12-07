@@ -16,6 +16,7 @@
 
 package com.duckduckgo.app.tabs.ui
 
+import com.duckduckgo.app.browser.sandbox.SharedSandbox
 import com.duckduckgo.app.tabs.model.TabEntity
 
 sealed class TabSwitcherItem(val id: String) {
@@ -50,6 +51,14 @@ sealed class TabSwitcherItem(val id: String) {
         val hasSourceTab: Boolean
             get() = !tabEntity.sourceTabId.isNullOrBlank()
     }
+
+    /** Heads the tabs of one shared sandbox. Shown even when the sandbox has no tabs, so a tab can be opened in it. */
+    data class SandboxHeader(
+        val sandbox: SharedSandbox,
+        val tabCount: Int,
+        val collapsed: Boolean = false,
+        val usesVpn: Boolean = false,
+    ) : TabSwitcherItem("sandbox:" + sandbox.profile)
 
     data class TrackersAnimationInfoPanel(val trackerCount: Int) : TabSwitcherItem(TRACKER_ANIMATION_PANEL_ID) {
         companion object Companion {

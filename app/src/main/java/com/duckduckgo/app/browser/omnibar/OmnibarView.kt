@@ -21,12 +21,14 @@ import android.widget.ImageView
 import androidx.appcompat.widget.Toolbar
 import com.airbnb.lottie.LottieAnimationView
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.omnibar.Omnibar.ItemPressedListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.LogoClickListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.NativeInputLaunchListener
 import com.duckduckgo.app.browser.omnibar.Omnibar.TextListener
 import com.duckduckgo.app.browser.omnibar.model.Decoration
 import com.duckduckgo.app.browser.omnibar.model.StateChange
+import com.duckduckgo.app.browser.payments.PaymentRequestState
 import com.duckduckgo.common.ui.view.KeyboardAwareEditText
 
 interface OmnibarView {
@@ -54,6 +56,12 @@ interface OmnibarView {
         animate: Boolean,
     )
     fun setMenuHighlighted(highlighted: Boolean)
+    fun setPaymentRequestState(state: PaymentRequestState)
+    fun setTabSandboxed(sandboxed: Boolean)
+
+    /** @param description what the shield says to a screen reader, or null to hide it */
+    fun setVpnIndicator(live: Boolean, description: String?)
+    fun setGoogleSessionState(state: GoogleSessionState)
     fun show()
     fun gone()
 }

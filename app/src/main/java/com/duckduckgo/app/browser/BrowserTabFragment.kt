@@ -45,6 +45,7 @@ import android.provider.MediaStore
 import android.text.Spanned
 import android.text.SpannedString
 import android.text.TextUtils
+import android.text.format.Formatter
 import android.view.ContextMenu
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -67,6 +68,7 @@ import android.webkit.WebView.HitTestResult.IMAGE_TYPE
 import android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
 import android.webkit.WebView.HitTestResult.UNKNOWN_TYPE
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
@@ -88,6 +90,7 @@ import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.postDelayed
+import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commitNow
@@ -151,6 +154,8 @@ import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExterna
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.ErrorAccessingMediaApp
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.MediaCaptured
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher.MediaCaptureResult.NoMediaCaptured
+import com.duckduckgo.app.browser.googlesession.GoogleSessionController
+import com.duckduckgo.app.browser.googlesession.GoogleSessionState
 import com.duckduckgo.app.browser.history.NavigationHistorySheet
 import com.duckduckgo.app.browser.history.NavigationHistorySheet.NavigationHistorySheetListener
 import com.duckduckgo.app.browser.httpauth.WebViewHttpAuthStore
@@ -179,6 +184,7 @@ import com.duckduckgo.app.browser.omnibar.Omnibar.ViewMode.*
 import com.duckduckgo.app.browser.omnibar.OmnibarType
 import com.duckduckgo.app.browser.omnibar.QueryOrigin
 import com.duckduckgo.app.browser.omnibar.toBrowserViewMode
+import com.duckduckgo.app.browser.payments.PaymentRequestController
 import com.duckduckgo.app.browser.pdf.BubbleTooltipDrawable
 import com.duckduckgo.app.browser.pdf.DdgPdfViewerFragment
 import com.duckduckgo.app.browser.pdf.PdfDownloadTooltipPopup
@@ -188,6 +194,8 @@ import com.duckduckgo.app.browser.print.CachedPdfPrintDocumentAdapter
 import com.duckduckgo.app.browser.print.PrintDocumentAdapterFactory
 import com.duckduckgo.app.browser.print.PrintInjector
 import com.duckduckgo.app.browser.progressbar.MainFrameCommitNavigationClient
+import com.duckduckgo.app.browser.sandbox.SharedSandbox
+import com.duckduckgo.app.browser.sandbox.TabSandboxes
 import com.duckduckgo.app.browser.shortcut.ShortcutBuilder
 import com.duckduckgo.app.browser.suggestredirect.RedirectSuggestion
 import com.duckduckgo.app.browser.tabpreview.WebViewPreviewGenerator
@@ -197,6 +205,8 @@ import com.duckduckgo.app.browser.ui.dialogs.LaunchInExternalAppOptions
 import com.duckduckgo.app.browser.urlextraction.DOMUrlExtractor
 import com.duckduckgo.app.browser.urlextraction.UrlExtractingWebView
 import com.duckduckgo.app.browser.urlextraction.UrlExtractingWebViewClient
+import com.duckduckgo.app.browser.useragent.TabUserAgents
+import com.duckduckgo.app.browser.useragent.UserAgentOverride
 import com.duckduckgo.app.browser.viewstate.AccessibilityViewState
 import com.duckduckgo.app.browser.viewstate.AutoCompleteViewState
 import com.duckduckgo.app.browser.viewstate.BrowserViewState
@@ -207,6 +217,11 @@ import com.duckduckgo.app.browser.viewstate.LoadingViewState
 import com.duckduckgo.app.browser.viewstate.OmnibarViewState
 import com.duckduckgo.app.browser.viewstate.PrivacyShieldViewState
 import com.duckduckgo.app.browser.viewstate.SavedSiteChangedViewState
+import com.duckduckgo.app.browser.vpn.CustomTabApps
+import com.duckduckgo.app.browser.vpn.Route
+import com.duckduckgo.app.browser.vpn.VpnController
+import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
+import com.duckduckgo.app.browser.vpn.VpnState
 import com.duckduckgo.app.browser.webauthn.WebViewPasskeyInitializer
 import com.duckduckgo.app.browser.webshare.WebShareChooser
 import com.duckduckgo.app.browser.webshare.WebViewCompatWebShareChooser
@@ -226,6 +241,7 @@ import com.duckduckgo.app.cta.ui.PrivacyProSkippedOnboardingBottomSheetDialog
 import com.duckduckgo.app.cta.ui.SubscriptionPromoModalCta
 import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteEntity
+import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.fire.fireproofwebsite.data.website
 import com.duckduckgo.app.generalsettings.showonapplaunch.ShowOnAppLaunchScreenNoParams
 import com.duckduckgo.app.global.model.PrivacyShield.UNKNOWN
@@ -307,6 +323,7 @@ import com.duckduckgo.common.ui.view.addClickableLink
 import com.duckduckgo.common.ui.view.dialog.ActionBottomSheetDialog
 import com.duckduckgo.common.ui.view.dialog.CustomAlertDialogBuilder
 import com.duckduckgo.common.ui.view.dialog.DaxAlertDialog
+import com.duckduckgo.common.ui.view.dialog.RadioListAlertDialogBuilder
 import com.duckduckgo.common.ui.view.dialog.StackedAlertDialogBuilder
 import com.duckduckgo.common.ui.view.dialog.TextAlertDialogBuilder
 import com.duckduckgo.common.ui.view.fadeTransitionConfig
@@ -329,6 +346,7 @@ import com.duckduckgo.common.utils.edgetoedge.EdgeToEdgeHandler
 import com.duckduckgo.common.utils.extensions.hideKeyboard
 import com.duckduckgo.common.utils.extensions.html
 import com.duckduckgo.common.utils.extensions.showKeyboard
+import com.duckduckgo.common.utils.extensions.toTldPlusOneOrSelf
 import com.duckduckgo.common.utils.extensions.websiteFromGeoLocationsApiOrigin
 import com.duckduckgo.common.utils.keyboardVisibilityFlow
 import com.duckduckgo.common.utils.playstore.PlayStoreUtils
@@ -407,6 +425,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -807,6 +826,27 @@ class BrowserTabFragment :
     private val binding: FragmentBrowserTabBinding by viewBinding()
 
     private lateinit var browserNavigationBarIntegration: BrowserNavigationBarViewIntegration
+
+    @Inject
+    lateinit var paymentRequestController: PaymentRequestController
+
+    @Inject
+    lateinit var tabUserAgents: TabUserAgents
+
+    @Inject
+    lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var customTabApps: CustomTabApps
+
+    @Inject
+    lateinit var vpnController: VpnController
+
+    @Inject
+    lateinit var tabSandboxes: TabSandboxes
+
+    @Inject
+    lateinit var googleSessionController: GoogleSessionController
 
     private lateinit var omnibar: Omnibar
 
@@ -1812,6 +1852,11 @@ class BrowserTabFragment :
         )
         logcat { "BrowserMenu: viewMode ${omnibar.viewMode} render browseMenuState $browseMenuState" }
         bottomSheetMenu?.render(viewState = browseMenuState)
+        bottomSheetMenu?.sandboxMenuItem?.let { item ->
+            val sandboxed = tabSandboxes.sharedSandboxOf(tabId) != null
+            item.isVisible = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen && tabSandboxes.isSupported()
+            item.label(getString(if (sandboxed) R.string.sandboxMenuRemove else R.string.sandboxMenuAdd))
+        }
     }
 
     private fun launchBrowserMenu(addExtraDelay: Boolean = false) {
@@ -1904,6 +1949,15 @@ class BrowserTabFragment :
             onMenuItemClicked(changeBrowserModeMenuItem) {
                 viewModel.onChangeBrowserModeClicked()
             }
+            onMenuItemClicked(userAgentMenuItem) {
+                showUserAgentDialog()
+            }
+            onMenuItemClicked(browserVpnMenuItem) {
+                startActivity(VpnSettingsActivity.intent(requireContext()))
+            }
+            onMenuItemClicked(sandboxMenuItem) {
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) addTabToNewSandbox() else removeTabFromSandbox()
+            }
             onMenuItemClicked(defaultBrowserMenuItem) {
                 viewModel.onSetDefaultBrowserSelected()
             }
@@ -1929,6 +1983,9 @@ class BrowserTabFragment :
             }
             onMenuItemClicked(printPageMenuItem) {
                 viewModel.onPrintSelected()
+            }
+            onMenuItemClicked(fullScreenMenuItem) {
+                viewModel.onPageFullScreenSelected()
             }
             onMenuItemClicked(autofillMenuItem) {
                 pixel.fire(AppPixelName.MENU_ACTION_AUTOFILL_PRESSED)
@@ -2127,7 +2184,12 @@ class BrowserTabFragment :
 
     override fun onStart() {
         super.onStart()
-        if (fragmentIsVisible()) webViewClient.onTabForegrounded()
+        if (fragmentIsVisible()) {
+            webViewClient.onTabForegrounded()
+            rebindIfStorageChanged()
+            useTabRoute()
+            googleSessionController.onTabShown()
+        }
     }
 
     override fun onResume() {
@@ -2324,9 +2386,28 @@ class BrowserTabFragment :
         }
     }
 
+    // The size the WebView gave for the download it last handed over, for the message shown when that download starts.
+    private var reportedDownloadSize = 0L
+
     @SuppressLint("WrongConstant")
     private fun downloadStarted(command: DownloadCommand.ShowDownloadStartedMessage) {
-        view?.makeSnackbarWithNoBottomInset(getString(command.messageId, command.fileName), DOWNLOAD_SNACKBAR_LENGTH)?.show()
+        // Shows what is being downloaded and how big it is, with a way straight to the downloads list.
+        val bytes = command.contentLength.takeIf { it > 0 } ?: reportedDownloadSize
+        reportedDownloadSize = 0
+        val size = bytes.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(requireContext(), it) }
+        val text = if (size != null) "${command.fileName}\n$size" else command.fileName
+        view?.makeSnackbarWithNoBottomInset(text, DOWNLOAD_SNACKBAR_LENGTH)?.apply {
+            getView().findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                setCompoundDrawablesRelativeWithIntrinsicBounds(com.duckduckgo.mobile.android.R.drawable.ic_downloads_24, 0, 0, 0)
+                // The message's background follows the theme, so the icon takes the text's colour to stay visible.
+                TextViewCompat.setCompoundDrawableTintList(this, textColors)
+                compoundDrawablePadding = 12.toPx()
+                contentDescription = getString(command.messageId, command.fileName)
+            }
+            setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+        }?.show()
     }
 
     private fun downloadFailed(command: DownloadCommand.ShowDownloadFailedMessage) {
@@ -2341,20 +2422,21 @@ class BrowserTabFragment :
                     getString(command.messageId, command.fileName),
                     Snackbar.LENGTH_LONG,
                 )?.apply {
-                    this.setAction(R.string.downloadsDownloadFinishedActionName) {
-                        activity?.let {
-                            val result = downloadsFileActions.openFile(it, File(command.filePath))
-                            if (!result) {
-                                view
-                                    .makeSnackbarWithNoBottomInset(
-                                        text = getString(R.string.downloadsCannotOpenFileErrorMessage),
-                                        duration = Snackbar.LENGTH_LONG,
-                                    ).show()
-                            }
-                        }
+                    setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+                    // The button leads to the list of downloads. Tapping the message itself opens the file.
+                    getView().findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.setOnClickListener {
+                        dismiss()
+                        openDownloadedFile(command.filePath)
                     }
                 }
         view?.postDelayed({ downloadSucceededSnackbar?.show() }, DOWNLOAD_SNACKBAR_DELAY)
+    }
+
+    private fun openDownloadedFile(filePath: String) {
+        val activity = activity ?: return
+        if (!downloadsFileActions.openFile(activity, File(filePath))) {
+            view?.makeSnackbarWithNoBottomInset(getString(R.string.downloadsCannotOpenFileErrorMessage), Snackbar.LENGTH_LONG)?.show()
+        }
     }
 
     private fun addTabsObserver() {
@@ -2736,10 +2818,299 @@ class BrowserTabFragment :
         viewModel.onUserSubmittedQuery(query)
     }
 
+    /**
+     * The sandbox this tab's WebView belongs in, if any. A tab opened by another tab joins its opener's sandbox.
+     */
+    private var googleSessionJob: Job? = null
+    private var googleSessionState = GoogleSessionState.HIDDEN
+
+    private fun onOmnibarGoogleSessionPressed() {
+        when (googleSessionState) {
+            GoogleSessionState.HIDDEN -> Unit
+            GoogleSessionState.CONNECTED -> confirmDisconnectGoogle()
+            GoogleSessionState.AVAILABLE -> if (googleSessionController.hasSavedSession()) connectGoogle() else confirmFirstGoogleConnection()
+        }
+    }
+
+    private fun confirmFirstGoogleConnection() {
+        TextAlertDialogBuilder(requireContext())
+            .setTitle(R.string.googleSessionFirstTimeTitle)
+            .setMessage(R.string.googleSessionFirstTimeMessage)
+            .setPositiveButton(R.string.googleSessionFirstTimeConfirm)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : TextAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked() {
+                        connectGoogle()
+                    }
+                },
+            ).show()
+    }
+
+    private fun connectGoogle() {
+        val connected = googleSessionController.connect()
+        val message = if (connected) R.string.googleSessionConnectedMessage else R.string.googleSessionConnectFailedMessage
+        binding.rootView.makeSnackbarWithNoBottomInset(getString(message), Snackbar.LENGTH_LONG).show()
+        if (connected) webView?.reload()
+    }
+
+    private fun confirmDisconnectGoogle() {
+        StackedAlertDialogBuilder(requireContext())
+            .setTitle(R.string.googleSessionDisconnectTitle)
+            .setMessage(R.string.googleSessionDisconnectMessage)
+            .setStackedButtons(listOf(R.string.googleSessionDisconnectAndSave, R.string.googleSessionDisconnectAndForget, R.string.cancel))
+            .addEventListener(
+                object : StackedAlertDialogBuilder.EventListener() {
+                    override fun onButtonClicked(position: Int) {
+                        if (position > 1) return
+                        googleSessionController.disconnect(forget = position == 1)
+                        binding.rootView.makeSnackbarWithNoBottomInset(
+                            getString(R.string.googleSessionDisconnectedMessage),
+                            Snackbar.LENGTH_LONG,
+                        ).show()
+                        webView?.reload()
+                    }
+                },
+            ).show()
+    }
+
+    /**
+     * The storage this tab's WebView must use. Every regular tab gets storage of its own unless it was opened
+     * as a pop-up or belongs to a shared sandbox. That includes custom tabs, whose storage is deleted when they
+     * close. Fire tabs are left alone.
+     */
+    private var boundSandbox: String? = null
+
+    private var boundRoute = Route.DIRECT
+    private var routeJob: Job? = null
+
+    // Set where pages make their requests, which is not the main thread.
+    @Volatile
+    private var heldRequests = false
+
+    @Volatile
+    private var heldPage: String? = null
+
+    // The address of the page this tab showed when it was put to sleep.
+    private var asleepAt: String? = null
+    private var asleep = false
+
+    /**
+     * A tab uses the VPN if the sandbox it is in does, and a custom tab if the app that opened it was chosen to.
+     * Fire tabs and tabs of their own go direct.
+     */
+    private fun tabRoute(): Route {
+        if (browserMode != BrowserMode.REGULAR) return Route.DIRECT
+        if (tabDisplayedInCustomTabScreen) return if (customTabApps.usesVpn(customTabOpener())) Route.VPN else Route.DIRECT
+        val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return Route.DIRECT
+        return if (tabSandboxes.usesVpn(sandbox)) Route.VPN else Route.DIRECT
+    }
+
+    /**
+     * Call when the tab is shown. The browser has one route at a time and it follows the tab on screen, so this
+     * asks for the tab's route. Requests the tab makes before the route is in force are held by the gate on
+     * the WebView client and made again from [onRouteChanged].
+     */
+    // The app is named by the custom tab session where there is one, and by the referrer otherwise.
+    private fun customTabOpener(): String? = customTabClientPackage ?: customTabReferrerPackage
+
+    private fun useTabRoute() {
+        val route = tabRoute()
+        vpnController.use(route)
+        when {
+            asleep -> wake()
+            // Connections the page opened on its old route would live on, so it starts again in a new WebView.
+            route != boundRoute && webView != null -> reloadInNewWebView()
+        }
+    }
+
+    private fun onRouteChanged(wanted: Route, live: Route?, state: VpnState) {
+        val route = tabRoute()
+        val description = when {
+            route != Route.VPN -> null
+            live == Route.VPN && state is VpnState.On -> getString(R.string.vpnButtonOn, state.regionName)
+            else -> getString(R.string.vpnButtonWaiting)
+        }
+        omnibar.setVpnIndicator(live = live == Route.VPN, description = description)
+
+        if (live == route && (heldRequests || heldPage != null)) {
+            val page = heldPage
+            heldRequests = false
+            heldPage = null
+            if (page != null) webView?.loadUrl(page) else webView?.reload()
+        }
+        // A tab left running on the other route could open connections the gate never sees, such as web sockets.
+        val onScreen = fragmentIsVisible() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (wanted != route && !onScreen && webView != null) sleep()
+    }
+
+    private fun sleep() {
+        asleepAt = webView?.url
+        asleep = true
+        destroyWebView()
+    }
+
+    private fun wake() {
+        val page = asleepAt
+        asleep = false
+        asleepAt = null
+        configureWebView()
+        if (!page.isNullOrBlank() && page != "about:blank") navigate(page, emptyMap())
+    }
+
+    /**
+     * The tab view can move a tab to other storage while this fragment keeps its WebView. A WebView cannot change
+     * storage, so the tab gets a new one the next time it is shown.
+     */
+    private fun rebindIfStorageChanged() {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen || webView == null || !tabSandboxes.isSupported()) return
+        if (tabSandboxes.sandboxOf(tabId) != boundSandbox) reloadInNewWebView()
+    }
+
+    private fun tabSandbox(): String? {
+        if (browserMode != BrowserMode.REGULAR) return null
+        if (messageFromPreviousTab != null) tabSandboxes.adoptExpectedChild(tabId)
+        return tabSandboxes.assign(tabId)
+    }
+
+    /**
+     * A fireproofed site keeps its data in a sandbox of its own, and a tab that opens the site moves into it. A
+     * tab the user put in a sandbox of their choosing stays there.
+     *
+     * @return the sandbox the tab has to move to before loading [url], or null if it can load it where it is
+     */
+    private fun siteSandboxToSwitchTo(url: String): SharedSandbox? {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen || !tabSandboxes.isSupported()) return null
+        val uri = url.toUri()
+        if (uri.scheme != "https" && uri.scheme != "http") return null
+        val target = uri.host?.let { tabSandboxes.siteSandboxOf(it.toTldPlusOneOrSelf()) } ?: return null
+        val current = tabSandboxes.sharedSandboxOf(tabId) ?: return target
+        return target.takeIf { current.fireproofed && current.profile != target.profile }
+    }
+
+    /**
+     * A fireproofed site's sandbox is kept for a long time, so only that site belongs in it. A link from it to
+     * another site opens in a new tab with storage of its own, and the tab on the fireproofed site stays as it is.
+     */
+    private fun leavesFireproofedSandbox(url: String): Boolean {
+        if (browserMode != BrowserMode.REGULAR || tabDisplayedInCustomTabScreen) return false
+        val current = tabSandboxes.sharedSandboxOf(tabId)?.takeIf { it.fireproofed } ?: return false
+        val uri = url.toUri()
+        if (uri.scheme != "https" && uri.scheme != "http") return false
+        val site = uri.host?.toTldPlusOneOrSelf() ?: return false
+        return tabSandboxes.siteSandboxOf(site)?.profile != current.profile
+    }
+
+    private fun addTabToNewSandbox() {
+        val sandbox = tabSandboxes.share(tabId, tabSandboxes.nextNameFor(webView?.url)) ?: return
+        omnibar.setTabSandboxed(true)
+        showSandboxMessage(getString(R.string.sandboxSharedMessage, sandbox.name))
+    }
+
+    private fun removeTabFromSandbox() {
+        tabSandboxes.makePrivate(tabId)
+        reloadInNewWebView()
+        showSandboxMessage(getString(R.string.sandboxRemovedMessage))
+    }
+
+    /**
+     * The choices for a tab in a sandbox, as a drop-down under the address bar. Other sandboxes are not offered
+     * here: tabs are opened in those from the tab view.
+     *
+     * @param newTabOnly true when the user asked for a new tab, so only the two kinds of new tab are offered
+     */
+    private fun showSandboxDropDown(newTabOnly: Boolean = false) {
+        val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return
+        val anchor = binding.rootView.findViewById<View>(R.id.sandboxButton)?.takeIf { it.isShown } ?: binding.rootView
+        android.widget.PopupMenu(requireContext(), anchor).apply {
+            if (newTabOnly) {
+                menu.add(
+                    R.string.newTabMenuItem,
+                ).setOnMenuItemClickListener { browserActivity?.launchNewTab(animated = true).let { true } }
+            }
+            menu.add(getString(R.string.sandboxNewTabInSandbox, sandbox.name)).setOnMenuItemClickListener {
+                tabSandboxes.openNextTabIn(sandbox)
+                browserActivity?.launchNewTab(animated = true)
+                true
+            }
+            if (!newTabOnly) menu.add(R.string.sandboxMenuRemove).setOnMenuItemClickListener { removeTabFromSandbox().let { true } }
+        }.show()
+    }
+
+    private fun showSandboxMessage(message: String) {
+        binding.rootView.makeSnackbarWithNoBottomInset(message, Snackbar.LENGTH_LONG).show()
+    }
+
+    /**
+     * A WebView's storage profile is fixed when it is created, so moving the tab in or out of a sandbox means a
+     * new WebView. The page is loaded again; the tab's back and forward history does not carry over.
+     */
+    private fun reloadInNewWebView() {
+        val url = webView?.url
+        resetWebView()
+        if (!url.isNullOrBlank() && url != "about:blank") navigate(url, emptyMap())
+    }
+
+    private fun tabUserAgentOverride(): String? =
+        tabUserAgents.overrideFor(tabId)?.userAgentString(WebSettings.getDefaultUserAgent(requireContext()))
+
+    private fun showUserAgentDialog() {
+        val webView = webView ?: return
+        val choices = listOf(null) + UserAgentOverride.entries
+        val labels = listOf(
+            R.string.userAgentOptionDefault,
+            R.string.userAgentOptionChromeAndroid,
+            R.string.userAgentOptionFirefoxAndroid,
+            R.string.userAgentOptionSafariIphone,
+            R.string.userAgentOptionChromeDesktop,
+            R.string.userAgentOptionFirefoxDesktop,
+            R.string.userAgentOptionSafariMac,
+        )
+        val current = tabUserAgents.overrideFor(tabId)
+        RadioListAlertDialogBuilder(requireContext())
+            .setTitle(R.string.userAgentDialogTitle)
+            .setMessage(R.string.userAgentDialogMessage)
+            .setOptions(labels, choices.indexOf(current) + 1)
+            .setPositiveButton(R.string.userAgentDialogSave)
+            .setNegativeButton(R.string.cancel)
+            .addEventListener(
+                object : RadioListAlertDialogBuilder.EventListener() {
+                    override fun onPositiveButtonClicked(selectedItem: Int) {
+                        val chosen = choices.getOrNull(selectedItem - 1)
+                        if (chosen == current) return
+                        tabUserAgents.setOverrideFor(tabId, chosen)
+                        webView.userAgentOverride = chosen?.userAgentString(WebSettings.getDefaultUserAgent(requireContext()))
+                        refreshUserAgent(webView.url, viewModel.browserViewState.value?.isDesktopBrowsingMode ?: false)
+                        webView.reload()
+                    }
+                },
+            ).show()
+    }
+
+    private fun onOmnibarPaymentRequestPressed() {
+        val webView = webView ?: return
+        val host = webView.url?.toUri()?.host ?: return
+        val enabled = paymentRequestController.toggle(webView) ?: return
+        val message = if (enabled) R.string.paymentRequestEnabledMessage else R.string.paymentRequestDisabledMessage
+        binding.rootView.makeSnackbarWithNoBottomInset(getString(message, host), Snackbar.LENGTH_LONG).show()
+        webView.reload()
+    }
+
     private fun navigate(
         url: String,
         headers: Map<String, String>,
     ) {
+        val siteSandbox = siteSandboxToSwitchTo(url)
+        if (siteSandbox != null) {
+            tabSandboxes.join(tabId, siteSandbox)
+            resetWebView()
+            tabSandboxes.cleanUp()
+        } else if (leavesFireproofedSandbox(url)) {
+            // An address typed in a fireproofed site's tab replaces the page, so the tab leaves the sandbox with it.
+            tabSandboxes.makePrivate(tabId)
+            resetWebView()
+        }
+        webView?.let { paymentRequestController.onMainFrameNavigation(it, url) }
         clientBrandHintProvider.setOn(webView?.safeSettings, url)
         hideKeyboard()
         omnibar.hideFindInPage()
@@ -2886,7 +3257,13 @@ class BrowserTabFragment :
             }
 
             is Command.LaunchNewTab -> {
-                browserActivity?.launchNewTab(animated = true)
+                if (tabSandboxes.sharedSandboxOf(tabId) == null) {
+                    browserActivity?.launchNewTab(
+                        animated = true,
+                    )
+                } else {
+                    showSandboxDropDown(newTabOnly = true)
+                }
             }
 
             is Command.NavigateBackInCustomTab -> {
@@ -4236,6 +4613,22 @@ class BrowserTabFragment :
                     onOmnibarVoiceSearchPressed()
                 }
 
+                override fun onPaymentRequestPressed() {
+                    onOmnibarPaymentRequestPressed()
+                }
+
+                override fun onSandboxPressed() {
+                    showSandboxDropDown()
+                }
+
+                override fun onVpnPressed() {
+                    startActivity(VpnSettingsActivity.intent(requireContext()))
+                }
+
+                override fun onGoogleSessionPressed() {
+                    onOmnibarGoogleSessionPressed()
+                }
+
                 override fun onDuckChatButtonPressed(anchor: View) {
                     duckChatButtonAnchor = anchor
                     val isNtp = omnibar.viewMode == ViewMode.NewTab
@@ -4411,10 +4804,24 @@ class BrowserTabFragment :
                     true,
                 ).findViewById<DuckDuckGoWebView>(R.id.browserWebView)
 
+        // Before any profile is loaded: a sandbox left behind by a closed tab can only be removed while unloaded.
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
+
         webView?.let {
-            val bindResult = webViewModeInitializer.bind(it, browserMode)
+            val sandbox = tabSandbox()
+            val bindResult = if (sandbox != null) tabSandboxes.bind(it, sandbox) else webViewModeInitializer.bind(it, browserMode)
+            omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+            boundSandbox = sandbox
+            googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
+            if (tabDisplayedInCustomTabScreen) customTabOpener()?.let { customTabApps.noteOpenedBy(it) }
+            boundRoute = tabRoute()
+            if (fragmentIsVisible()) {
+                vpnController.use(boundRoute)
+                googleSessionController.onTabShown()
+            }
             if (bindResult.isFailure) {
-                if (browserMode != BrowserMode.REGULAR) {
+                // A tab that was promised storage of its own must not quietly fall back to the shared one.
+                if (browserMode != BrowserMode.REGULAR || sandbox != null) {
                     bindResult.exceptionOrNull()?.message?.let { message ->
                         logcat(ERROR) { message }
                     }
@@ -4434,7 +4841,8 @@ class BrowserTabFragment :
             it.settings.apply {
                 clientBrandHintProvider.setDefault(this)
                 webViewClient.clientProvider = clientBrandHintProvider
-                userAgentString = userAgentProvider.userAgent()
+                userAgentString = tabUserAgentOverride()?.also { override -> it.userAgentOverride = override }
+                    ?: userAgentProvider.userAgent()
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 loadWithOverviewMode = true
@@ -4456,7 +4864,8 @@ class BrowserTabFragment :
                 it.setStripImeInsetsEnabled(stripImeInsets)
             }
 
-            it.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            it.setDownloadListener { url, _, contentDisposition, mimeType, contentLength ->
+                reportedDownloadSize = contentLength
                 webViewClient.onDownloadStarted()
                 lifecycleScope.launch(dispatchers.main()) {
                     viewModel.requestFileDownload(it, url, contentDisposition, mimeType, true, isBlobDownloadWebViewFeatureEnabled(it))
@@ -4517,6 +4926,7 @@ class BrowserTabFragment :
                     )
                 },
             )
+            configureWebViewForPaymentRequests(it)
             configureWebViewForAutofill(it)
             printInjector.addJsInterface(it) { viewModel.printFromWebView() }
             autoconsent.addJsInterface(it, autoconsentCallback)
@@ -4746,6 +5156,50 @@ class BrowserTabFragment :
         withContext(dispatchers.io()) { webViewBlobDownloadFeature.self().isEnabled() } &&
             webViewCapabilityChecker.isSupported(WebViewCapability.WebMessageListener) &&
             webViewCapabilityChecker.isSupported(WebViewCapability.DocumentStartJavaScript)
+
+    private fun configureWebViewForPaymentRequests(webView: DuckDuckGoWebView) {
+        webViewClient.paymentRequests = paymentRequestController
+        webViewClient.googleSession = googleSessionController
+        webViewClient.siteSandboxSwitch = { uri ->
+            val url = uri.toString()
+            when {
+                leavesFireproofedSandbox(url) -> true.also { browserActivity?.openInNewTab(url, sourceTabId = null, animated = true) }
+                siteSandboxToSwitchTo(url) != null -> true.also { webView?.post { navigate(url, emptyMap()) } }
+                else -> false
+            }
+        }
+        if (browserMode == BrowserMode.REGULAR) {
+            fireproofWebsiteRepository.getFireproofWebsites().observe(viewLifecycleOwner) { fireproofed ->
+                tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
+            }
+        }
+        webViewClient.routeGate = { request ->
+            (vpnController.liveRoute.value == tabRoute()).also { hasRoute ->
+                if (!hasRoute) {
+                    heldRequests = true
+                    if (request.isForMainFrame) heldPage = request.url?.toString()
+                }
+            }
+        }
+        routeJob?.cancel()
+        routeJob = viewLifecycleOwner.lifecycleScope.launch {
+            combine(vpnController.wantedRoute, vpnController.liveRoute, vpnController.state) { wanted, live, state -> Triple(wanted, live, state) }
+                .collect { (wanted, live, state) -> onRouteChanged(wanted, live, state) }
+        }
+        googleSessionJob?.cancel()
+        googleSessionJob = viewLifecycleOwner.lifecycleScope.launch {
+            googleSessionController.state.collect {
+                googleSessionState = it
+                omnibar.setGoogleSessionState(it)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch(dispatchers.main()) {
+            paymentRequestController.attach(webView)
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            paymentRequestController.state.collect { omnibar.setPaymentRequestState(it) }
+        }
+    }
 
     private fun configureWebViewForClipboard(webView: DuckDuckGoWebView): Job {
         return lifecycleScope.launch(dispatchers.main()) {
@@ -5220,6 +5674,11 @@ class BrowserTabFragment :
     }
 
     private fun fireproofWebsiteConfirmation(entity: FireproofWebsiteEntity) {
+        val site = entity.domain.toTldPlusOneOrSelf()
+        if (browserMode == BrowserMode.REGULAR && webView?.url?.toUri()?.host?.toTldPlusOneOrSelf() == site) {
+            tabSandboxes.adoptTabForSite(tabId, site)
+            omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
+        }
         binding.rootView
             .makeSnackbarWithNoBottomInset(
                 HtmlCompat.fromHtml(getString(R.string.fireproofWebsiteSnackbarConfirmation, entity.website()), FROM_HTML_MODE_LEGACY),
@@ -5348,7 +5807,7 @@ class BrowserTabFragment :
         isDesktop: Boolean,
     ) {
         val currentAgent = webView?.safeSettings?.userAgentString
-        val newAgent = userAgentProvider.userAgent(url, isDesktop)
+        val newAgent = webView?.userAgentOverride ?: userAgentProvider.userAgent(url, isDesktop)
         if (newAgent != currentAgent) {
             webView?.safeSettings?.userAgentString = newAgent
         }
@@ -5433,6 +5892,9 @@ class BrowserTabFragment :
         if (!isAdded) return
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
+        rebindIfStorageChanged()
+        useTabRoute()
+        googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled
         // away on a previous visit isn't left as an icons-only strip.
@@ -5478,6 +5940,7 @@ class BrowserTabFragment :
             viewModel.onBackInteraction()
             return true
         }
+        if (viewModel.exitPageFullScreen()) return true
         if (isPdfVisible()) {
             hidePdf()
             val currentUrl = webView?.url
@@ -5516,6 +5979,9 @@ class BrowserTabFragment :
         privacyProSkippedOnboardingBottomSheet?.dismiss()
         browserAutofill.removeJsInterface()
         destroyWebView()
+        // A custom tab is not in the tab list, so nothing else says when it has closed. Its storage goes with it.
+        if (tabDisplayedInCustomTabScreen) tabSandboxes.leave(tabId)
+        if (browserMode == BrowserMode.REGULAR) tabSandboxes.cleanUp()
         webViewClient.destroy()
         super.onDestroy()
     }
@@ -5550,6 +6016,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {
@@ -5569,6 +6036,7 @@ class BrowserTabFragment :
                 subfolder = Environment.DIRECTORY_DOWNLOADS,
                 browserMode = browserMode,
                 userAgent = webView?.safeSettings?.userAgentString,
+                cookieProfile = tabSandboxes.sandboxOf(tabId),
             )
 
         if (hasWriteStoragePermission()) {
@@ -6479,12 +6947,11 @@ class BrowserTabFragment :
 
         private fun renderFullscreenMode(viewState: BrowserViewState) {
             if (!this@BrowserTabFragment.isVisible) return
-            activity?.isImmersiveModeEnabled()?.let {
-                if (viewState.isFullScreen) {
-                    if (!it) goFullScreen()
-                } else {
-                    if (it) exitFullScreen()
-                }
+            val immersive = activity?.isImmersiveModeEnabled() ?: return
+            when {
+                viewState.isFullScreen -> if (!immersive) goFullScreen() else showVideoOverPageFullScreen()
+                viewState.isPageFullScreen -> if (!immersive) goPageFullScreen() else hideVideoContainer()
+                immersive -> exitFullScreen()
             }
         }
 
@@ -6838,10 +7305,26 @@ class BrowserTabFragment :
             showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
         }
 
-        private fun exitFullScreen() {
-            omnibar.show()
+        private fun goPageFullScreen() {
+            omnibar.hideForFullScreen()
+            browserNavigationBarIntegration.setHiddenForFullScreen(true)
+            (activity as? DuckDuckGoActivity)?.toggleFullScreen()
+            showToast(R.string.fullScreenMessage, Toast.LENGTH_SHORT)
+        }
+
+        private fun showVideoOverPageFullScreen() {
+            binding.webViewFullScreenContainer.show()
+        }
+
+        private fun hideVideoContainer() {
             binding.webViewFullScreenContainer.removeAllViews()
             binding.webViewFullScreenContainer.gone()
+        }
+
+        private fun exitFullScreen() {
+            browserNavigationBarIntegration.setHiddenForFullScreen(false)
+            omnibar.showAfterFullScreen(binding.navigationBar)
+            hideVideoContainer()
             (activity as? DuckDuckGoActivity)?.toggleFullScreen()
             binding.focusDummy.requestFocus()
         }

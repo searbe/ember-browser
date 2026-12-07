@@ -22,6 +22,30 @@
     android:orientation="vertical">
 
     <com.duckduckgo.common.ui.view.PopupMenuItemView
+        android:id="@+id/settingsMenuItem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:primaryText="@string/settingsMenuItemTitle" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
+        android:id="@+id/browserVpnMenuItem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:primaryText="@string/vpnTitle" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
+        android:id="@+id/downloadsMenuItem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:primaryText="@string/downloadsMenuItemTitle" />
+
+    <com.duckduckgo.common.ui.view.divider.HorizontalDivider
+        android:id="@+id/appWideDivider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:defaultPadding="false" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
         android:id="@+id/closeSelectedTabsMenuItem"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
