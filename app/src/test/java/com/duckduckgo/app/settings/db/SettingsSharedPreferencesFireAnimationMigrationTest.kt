@@ -68,10 +68,10 @@ class SettingsSharedPreferencesFireAnimationMigrationTest {
     }
 
     @Test
-    fun whenNoSavedValueThenGetterReturnsInfernoAndPrefsRemainAbsent() {
+    fun whenNoSavedValueThenGetterReturnsEmberAndPrefsRemainAbsent() {
         val resolved = testee.selectedFireAnimation
 
-        assertEquals(FireAnimation.Inferno, resolved)
+        assertEquals(FireAnimation.Ember, resolved)
         assertNull(storedFireAnimation())
     }
 
@@ -92,10 +92,10 @@ class SettingsSharedPreferencesFireAnimationMigrationTest {
     }
 
     @Test
-    fun whenSavedUnrecognisedValueThenGetterReturnsInfernoAndPrefsKeepValue() {
+    fun whenSavedUnrecognisedValueThenGetterReturnsEmberAndPrefsKeepValue() {
         primeFireAnimationPref("NOT_A_FIRE_ANIMATION")
 
-        assertEquals(FireAnimation.Inferno, testee.selectedFireAnimation)
+        assertEquals(FireAnimation.Ember, testee.selectedFireAnimation)
         assertEquals("NOT_A_FIRE_ANIMATION", storedFireAnimation())
     }
 
