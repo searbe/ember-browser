@@ -18,6 +18,7 @@ package com.duckduckgo.downloads.impl
 
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.AnyThread
@@ -43,6 +44,9 @@ private const val SUMMARY_ID = 0
 // from the failed notification's delete intent (downloadId.toInt().inv()) or FLAG_UPDATE_CURRENT
 // would let one overwrite the other's CTA.
 private const val DOWNLOAD_SEEN_REQUEST_CODE_MASK = Int.MIN_VALUE
+
+// Sits on the same notification as the cancel action (downloadId.toInt()), so by the rule above it needs its own code.
+private const val DOWNLOAD_PAUSE_REQUEST_CODE_MASK = 0x40000000
 
 @AnyThread
 @ContributesBinding(
@@ -75,6 +79,12 @@ class DefaultFileDownloadNotificationManager @Inject constructor(
             FileDownloadNotificationActionReceiver.cancelDownloadIntent(applicationContext, downloadId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val pausePendingIntent = PendingIntent.getBroadcast(
+            applicationContext,
+            downloadId.toInt() xor DOWNLOAD_PAUSE_REQUEST_CODE_MASK,
+            FileDownloadNotificationActionReceiver.pauseDownloadIntent(applicationContext, downloadId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(applicationContext, FileDownloadNotificationChannelType.FILE_DOWNLOADING.id)
             .setPriority(FileDownloadNotificationChannelType.FILE_DOWNLOADING.priority)
             .setContentTitle(applicationContext.getString(R.string.downloadInProgress))
@@ -84,6 +94,12 @@ class DefaultFileDownloadNotificationManager @Inject constructor(
             .setProgress(100, progress, progress == 0)
             .setOngoing(true)
             .setGroup(DOWNLOAD_IN_PROGRESS_GROUP)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                com.duckduckgo.mobile.android.R.drawable.ic_downloads_white_16,
+                applicationContext.getString(R.string.downloadsItemMenuPause),
+                pausePendingIntent,
+            )
             .addAction(
                 com.duckduckgo.mobile.android.R.drawable.ic_downloads_white_16,
                 applicationContext.getString(R.string.downloadsCancel),
@@ -185,6 +201,63 @@ class DefaultFileDownloadNotificationManager @Inject constructor(
         // we don't want to post any notification while the DDG application is closing
         if (applicationClosing.get()) return
         notificationManager.checkPermissionAndNotify(applicationContext, downloadId.toInt(), notification)
+    }
+
+    @AnyThread
+    override fun showDownloadRetryingNotification(downloadId: Long, filename: String) {
+        fun action(requestCode: Int, intent: Intent) = PendingIntent.getBroadcast(
+            applicationContext,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val icon = com.duckduckgo.mobile.android.R.drawable.ic_downloads_white_16
+        // Same id as the in-progress notification, so the next attempt replaces this one and back again.
+        val notification = NotificationCompat.Builder(applicationContext, FileDownloadNotificationChannelType.FILE_DOWNLOADING.id)
+            .setPriority(FileDownloadNotificationChannelType.FILE_DOWNLOADING.priority)
+            .setContentTitle(applicationContext.getString(R.string.notificationDownloadRetrying))
+            .setContentText(filename)
+            .setShowWhen(false)
+            .setSmallIcon(com.duckduckgo.mobile.android.R.drawable.notification_logo)
+            // Not ongoing: between attempts nothing of the app may be running to answer its buttons, so it must be dismissible.
+            .setOnlyAlertOnce(true)
+            .setGroup(DOWNLOAD_IN_PROGRESS_GROUP)
+            .addAction(
+                icon,
+                applicationContext.getString(R.string.downloadsRetryNow),
+                action(downloadId.toInt().inv(), FileDownloadNotificationActionReceiver.retryNowIntent(applicationContext, downloadId)),
+            )
+            .addAction(
+                icon,
+                applicationContext.getString(R.string.downloadsItemMenuPause),
+                action(
+                    downloadId.toInt() xor DOWNLOAD_PAUSE_REQUEST_CODE_MASK,
+                    FileDownloadNotificationActionReceiver.pauseDownloadIntent(applicationContext, downloadId),
+                ),
+            )
+            .addAction(
+                icon,
+                applicationContext.getString(R.string.downloadsCancel),
+                action(downloadId.toInt(), FileDownloadNotificationActionReceiver.cancelDownloadIntent(applicationContext, downloadId)),
+            )
+            .build()
+        val summary = NotificationCompat.Builder(applicationContext, FileDownloadNotificationChannelType.FILE_DOWNLOADING.id)
+            .setPriority(FileDownloadNotificationChannelType.FILE_DOWNLOADING.priority)
+            .setShowWhen(false)
+            .setSmallIcon(com.duckduckgo.mobile.android.R.drawable.notification_logo)
+            .setGroup(DOWNLOAD_IN_PROGRESS_GROUP)
+            .setGroupSummary(true)
+            .build()
+
+        if (applicationClosing.get()) {
+            cancelDownloadFileNotification(downloadId)
+            return
+        }
+        notificationManager.apply {
+            checkPermissionAndNotify(applicationContext, downloadId.toInt(), notification)
+            checkPermissionAndNotify(applicationContext, SUMMARY_ID, summary)
+            groupNotificationsCounter.atomicUpdateAndGet { it.plus(downloadId to filename) }
+        }
     }
 
     @AnyThread

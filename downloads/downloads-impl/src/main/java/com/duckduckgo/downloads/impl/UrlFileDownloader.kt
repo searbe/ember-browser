@@ -17,16 +17,20 @@
 package com.duckduckgo.downloads.impl
 
 import androidx.annotation.WorkerThread
+import com.duckduckgo.browsermode.api.BrowserMode
 import com.duckduckgo.common.utils.extensions.takeIfValidHeaderValue
 import com.duckduckgo.common.utils.formatters.time.DatabaseDateFormatter
+import com.duckduckgo.downloads.api.DownloadFailReason
 import com.duckduckgo.downloads.api.DownloadFailReason.ConnectionRefused
 import com.duckduckgo.downloads.api.DownloadFailReason.Other
+import com.duckduckgo.downloads.api.DownloadFailReason.ServerRejected
 import com.duckduckgo.downloads.api.FileDownloader
 import com.duckduckgo.downloads.api.model.DownloadItem
 import com.duckduckgo.downloads.impl.feature.FileDownloadFeature
 import com.duckduckgo.downloads.store.DownloadStatus.STARTED
 import logcat.asLog
 import logcat.logcat
+import okhttp3.Headers
 import okhttp3.ResponseBody
 import okio.Buffer
 import okio.sink
@@ -48,103 +52,207 @@ class UrlFileDownloader @Inject constructor(
         pendingFileDownload: FileDownloader.PendingFileDownload,
         fileName: String,
         downloadCallback: DownloadCallback,
+        downloadId: Long = Random.nextLong(),
     ) {
         val url = pendingFileDownload.url
         val directory = pendingFileDownload.directory
-        val call = downloadFileService.downloadFile(
-            urlString = url,
-            cookie = cookieManagerWrapper.getCookie(url, pendingFileDownload.browserMode).handleNull(),
-            userAgent = pendingFileDownload.userAgent?.takeIfValidHeaderValue(),
+        val item = DownloadItem(
+            downloadId = downloadId,
+            downloadStatus = STARTED,
+            fileName = fileName,
+            contentLength = 0,
+            filePath = directory.path + File.separatorChar + fileName,
+            createdAt = DatabaseDateFormatter.timestamp(),
+            url = url,
+            mimeType = pendingFileDownload.mimeType,
+            userAgent = pendingFileDownload.userAgent,
+            browserMode = pendingFileDownload.browserMode.name,
         )
-        val downloadId = Random.nextLong()
+
+        if (!urlFileDownloadCallManager.tryClaim(downloadId)) return
+        try {
+            // The file exists from the start, so its name is taken even if the first byte never arrives.
+            // Without it a second download could be given the same name and both would write one file.
+            runCatching { File(item.filePath).createIfMissing() }
+
+            logcat { "Starting download $fileName / $url" }
+            downloadCallback.onStart(item)
+            transfer(item, offset = 0, downloadCallback = downloadCallback)
+        } finally {
+            urlFileDownloadCallManager.finish(downloadId)
+        }
+    }
+
+    /**
+     * Continues a paused, failed or interrupted download from the bytes already on disk.
+     * Starts again from zero when the server doesn't honour the range request or the file changed.
+     */
+    @WorkerThread
+    fun resumeDownload(
+        item: DownloadItem,
+        downloadCallback: DownloadCallback,
+    ) {
+        if (!urlFileDownloadCallManager.tryClaim(item.downloadId)) return
+        try {
+            if (item.url == null) {
+                downloadCallback.onError(downloadId = item.downloadId, reason = Other)
+                return
+            }
+            val file = File(item.filePath)
+            // Without something to check the server's copy against, the bytes on disk can't be trusted to match it.
+            val offset = if (file.exists() && item.resumeValidator != null) file.length() else 0
+
+            logcat { "Resuming download ${item.fileName} from byte $offset" }
+            downloadCallback.onResume(item)
+            transfer(item, offset = offset, downloadCallback = downloadCallback)
+        } finally {
+            urlFileDownloadCallManager.finish(item.downloadId)
+        }
+    }
+
+    private fun transfer(
+        item: DownloadItem,
+        offset: Long,
+        downloadCallback: DownloadCallback,
+        allowRestart: Boolean = true,
+    ) {
+        val url = item.url ?: return
+        val downloadId = item.downloadId
+        val fileName = item.fileName
+        val file = File(item.filePath)
+        val browserMode = item.browserMode?.let { name -> BrowserMode.entries.firstOrNull { it.name == name } } ?: BrowserMode.REGULAR
+        val cookie = cookieManagerWrapper.getCookie(url, browserMode).handleNull()
+        val userAgent = item.userAgent?.takeIfValidHeaderValue()
+
+        val call = if (offset > 0) {
+            downloadFileService.resumeFile(
+                urlString = url,
+                cookie = cookie,
+                userAgent = userAgent,
+                range = "bytes=$offset-",
+                ifRange = item.resumeValidator?.takeIfValidHeaderValue(),
+            )
+        } else {
+            downloadFileService.downloadFile(urlString = url, cookie = cookie, userAgent = userAgent)
+        }
         urlFileDownloadCallManager.add(downloadId, call)
 
-        logcat { "Starting download $fileName / $url" }
-        downloadCallback.onStart(
-            DownloadItem(
-                downloadId = downloadId,
-                downloadStatus = STARTED,
-                fileName = fileName,
-                contentLength = 0,
-                filePath = directory.path + File.separatorChar + fileName,
-                createdAt = DatabaseDateFormatter.timestamp(),
-            ),
-
-        )
-
-        runCatching {
+        val outcome = runCatching {
             val response = call.execute()
+            val body = response.body()
+            val resuming = offset > 0
+            when {
+                response.isSuccessful && body != null -> when {
+                    resuming && response.code() == HTTP_PARTIAL_CONTENT && response.headers().rangeStart() != offset -> Outcome.Restart
 
-            if (response.isSuccessful) {
-                response.body()?.let {
-                    if (writeStreamingResponseBodyToDisk(downloadId, fileName, directory, it, downloadCallback)) {
-                        val file = directory.getOrCreate(fileName)
-                        // for file length we don't use body.contentLength() as it is not reliable. Eg. when downloading image from DDG search
-                        // as the link is a re-direct, contentLength() will be -1
-                        downloadCallback.onSuccess(downloadId, file.length(), file, pendingFileDownload.mimeType)
-                    } else {
-                        if (call.isCanceled) {
-                            logcat { "Download $fileName cancelled" }
-                            downloadCallback.onCancel(downloadId)
+                    // A page where the file should be, e.g. a login form after the session expired. Writing it
+                    // would throw away the bytes on disk and leave a "finished" file that isn't the download.
+                    resuming && response.code() != HTTP_PARTIAL_CONTENT && body.isUnexpectedPage(item) -> Outcome.Failed(ServerRejected)
+
+                    else -> {
+                        val startAt = if (resuming && response.code() == HTTP_PARTIAL_CONTENT) offset else 0
+                        // body.contentLength() is -1 when the server sends no length, e.g. an image from DDG search behind a redirect
+                        val totalBytes = body.contentLength().takeIf { it > 0 }?.let { it + startAt } ?: 0
+                        val validator = response.headers().resumeValidator() ?: item.resumeValidator.takeIf { startAt > 0 }
+                        downloadCallback.onResponse(downloadId, totalBytes, validator)
+                        if (writeStreamingResponseBodyToDisk(downloadId, fileName, file, body, startAt, totalBytes, downloadCallback)) {
+                            Outcome.Success
                         } else {
-                            logcat { "Download $fileName failed" }
-                            downloadCallback.onError(url = url, downloadId = downloadId, reason = Other)
+                            Outcome.Failed(Other)
                         }
-                        // clean up
-                        directory.getOrCreate(fileName).delete()
                     }
                 }
-            } else {
-                logcat { "Failed to download $fileName / ${response.errorBody()?.string()}" }
-                downloadCallback.onError(url = url, downloadId = downloadId, reason = ConnectionRefused)
+
+                response.code() == HTTP_RANGE_NOT_SATISFIABLE && resuming -> when {
+                    // The whole file was already on disk, e.g. the process died before that was recorded.
+                    response.headers().unsatisfiedRangeTotal() == offset -> Outcome.Success
+                    allowRestart -> Outcome.Restart
+                    else -> Outcome.Failed(ConnectionRefused)
+                }
+
+                else -> {
+                    logcat { "Failed to download $fileName / ${response.code()}" }
+                    Outcome.Failed(if (response.code().isRefusal()) ServerRejected else ConnectionRefused)
+                }
             }
-        }.onFailure {
+        }.getOrElse {
             logcat { "Failed to download $fileName: ${it.asLog()}" }
-            if (call.isCanceled) {
-                downloadCallback.onCancel(downloadId)
-            } else {
-                downloadCallback.onError(url = url, downloadId = downloadId, reason = ConnectionRefused)
+            Outcome.Failed(ConnectionRefused)
+        }
+
+        val cancelRequested = urlFileDownloadCallManager.consumeCancelRequest(downloadId)
+        val pauseRequested = urlFileDownloadCallManager.consumePauseRequest(downloadId)
+
+        val stopRequested = cancelRequested || pauseRequested
+        when (if (outcome == Outcome.Restart && stopRequested) Outcome.Failed(Other) else outcome) {
+            Outcome.Success -> downloadCallback.onSuccess(downloadId, file.length(), file, item.mimeType)
+
+            Outcome.Restart -> {
+                logcat { "Server's range doesn't match what is on disk for $fileName, starting again" }
+                transfer(item.copy(resumeValidator = null), offset = 0, downloadCallback = downloadCallback, allowRestart = false)
             }
-            // clean up
-            directory.getOrCreate(fileName).delete()
+
+            is Outcome.Failed -> when {
+                // Cancel wins over a pause that came just before it, or the partial file would be left with no row.
+                cancelRequested || (call.isCanceled && !pauseRequested) -> {
+                    logcat { "Download $fileName cancelled" }
+                    downloadCallback.onCancel(downloadId)
+                    file.delete()
+                }
+
+                pauseRequested -> {
+                    logcat { "Download $fileName paused" }
+                    downloadCallback.onPause(downloadId)
+                }
+
+                else -> {
+                    // The bytes written so far stay on disk so the download can be resumed.
+                    logcat { "Download $fileName failed" }
+                    downloadCallback.onError(url = url, downloadId = downloadId, reason = (outcome as Outcome.Failed).reason)
+                }
+            }
         }
     }
 
     private fun writeStreamingResponseBodyToDisk(
         downloadId: Long,
         fileName: String,
-        directory: File,
+        file: File,
         body: ResponseBody,
+        startAt: Long,
+        totalBytes: Long,
         downloadCallback: DownloadCallback,
     ): Boolean {
         logcat { "Writing streaming response body to disk $fileName" }
 
-        val contentLength = body.contentLength().takeIf { it > 0 }
-        val calculateProgress: (Long) -> Int = if (contentLength != null) {
+        val calculateProgress: (Long) -> Int = if (totalBytes > 0) {
             // Calculate real progress when content length is known
-            { bytesWritten -> (bytesWritten * 100 / contentLength).toInt() }
+            { bytesWritten -> (bytesWritten * 100 / totalBytes).toInt().coerceAtMost(100) }
         } else {
             // Calculate fake progress when content length is not known
             var progressSteps = 0.0
             { floor(calculateFakeProgress(progressSteps) * 100.0).toInt().also { progressSteps += 0.0001 } }
         }
 
-        val file = directory.getOrCreate(fileName)
-        val sink = file.sink()
+        file.createIfMissing()
+        val sink = file.sink(append = startAt > 0)
         val source = body.source()
-
-        var totalRead = 0L
+        var totalWritten = startAt
         val buffer = Buffer()
         val success = try {
             var progress = 0
+            var lastProgressAt = 0L
             while (!source.exhausted()) {
                 val didRead = source.read(buffer, READ_SIZE_BYTES)
-                totalRead += didRead
+                totalWritten += didRead
                 sink.write(buffer, didRead)
-                val newProgress = calculateProgress(totalRead)
-                if (newProgress != progress) {
+                val newProgress = calculateProgress(totalWritten)
+                val now = System.nanoTime()
+                // Byte counts are reported on a timer as well, so speed stays current on a large file where 1% takes a while.
+                if (newProgress != progress || now - lastProgressAt >= PROGRESS_INTERVAL_NANOS) {
                     progress = newProgress
-                    downloadCallback.onProgress(downloadId, fileName, progress)
+                    lastProgressAt = now
+                    downloadCallback.onProgress(downloadId, fileName, progress, totalWritten, totalBytes)
                 }
             }
             true
@@ -152,22 +260,41 @@ class UrlFileDownloader @Inject constructor(
             logcat { "Failed to write to disk $fileName: ${t.asLog()}" }
             false
         } finally {
-            source.close()
-            sink.close()
+            runCatching { source.close() }
+            runCatching { sink.close() }
         }
 
         return success
     }
 
     /**
-     * Returns a file in the given directory, creating it if it doesn't exist.
+     * An If-Range validator has to be a strong one. A weak ETag would make the server ignore the range
+     * and send the whole file again, so Last-Modified is used in that case.
      */
-    private fun File.getOrCreate(filename: String): File {
-        val file = File(this, filename)
+    private fun Headers.resumeValidator(): String? {
+        val etag = this["ETag"]?.takeIf { !it.startsWith("W/") }
+        return etag ?: this["Last-Modified"]
+    }
 
-        if (!this.exists()) this.mkdirs()
-        if (!file.exists()) file.createNewFile()
-        return file
+    /** First byte of a "Content-Range: bytes 500-999/1000" header, or null when there is none. */
+    private fun Headers.rangeStart(): Long? = CONTENT_RANGE.find(this["Content-Range"].orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+
+    // Size of the file from the Content-Range header of a 416 answer, which reads "bytes" then star, slash and the size.
+    private fun Headers.unsatisfiedRangeTotal(): Long? =
+        UNSATISFIED_RANGE.find(this["Content-Range"].orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+
+    private fun ResponseBody.isUnexpectedPage(item: DownloadItem): Boolean {
+        val isPage = contentType()?.subtype?.equals("html", ignoreCase = true) == true
+        val expectsPage = item.mimeType?.contains("html", ignoreCase = true) == true ||
+            item.fileName.endsWith(".html", ignoreCase = true) || item.fileName.endsWith(".htm", ignoreCase = true)
+        return isPage && !expectsPage
+    }
+
+    private fun Int.isRefusal(): Boolean = this in 400..499 && this != HTTP_REQUEST_TIMEOUT && this != HTTP_TOO_MANY_REQUESTS
+
+    private fun File.createIfMissing() {
+        parentFile?.let { if (!it.exists()) it.mkdirs() }
+        if (!exists()) createNewFile()
     }
 
     private fun String?.handleNull(): String? {
@@ -189,7 +316,20 @@ class UrlFileDownloader @Inject constructor(
         return(1 - exp(-step))
     }
 
+    private sealed class Outcome {
+        data object Success : Outcome()
+        data object Restart : Outcome()
+        data class Failed(val reason: DownloadFailReason) : Outcome()
+    }
+
     companion object {
         const val READ_SIZE_BYTES = 1024L * 100
+        private const val PROGRESS_INTERVAL_NANOS = 500_000_000L
+        private const val HTTP_PARTIAL_CONTENT = 206
+        private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        private const val HTTP_REQUEST_TIMEOUT = 408
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-""")
+        private val UNSATISFIED_RANGE = Regex("""bytes\s+\*/(\d+)""")
     }
 }

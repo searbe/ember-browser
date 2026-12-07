@@ -43,6 +43,7 @@ class CookieManagerWrapperImplTest {
     private val mainThreadOnlyProvider = object : CookieManagerProvider {
         override fun forMode(mode: BrowserMode): CookieManager? =
             if (Thread.currentThread().name.contains("cmw-test-main")) mockCookieManager else null
+
     }
 
     private val dispatchers = object : DispatcherProvider {
@@ -67,6 +68,17 @@ class CookieManagerWrapperImplTest {
 
         assertEquals("session=abc123", result)
     }
+
+    @Test
+    fun whenDownloadBelongsToAProfileThenOnlyThatProfilesCookiesAreUsed() {
+        val profileCookies: CookieManager = mock()
+        val provider = object : CookieManagerProvider {
+            override fun forMode(mode: BrowserMode): CookieManager? = mockCookieManager
+
+    @Test
+    fun whenTheProfileIsGoneThenNoCookiesAreUsedRatherThanTheSharedOnes() {
+        val provider = object : CookieManagerProvider {
+            override fun forMode(mode: BrowserMode): CookieManager? = mockCookieManager
 
     companion object {
         private const val URL = "https://example.com/file.txt"

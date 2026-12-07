@@ -20,9 +20,11 @@ import androidx.annotation.StringRes
 
 /** Specific download commands used to display messages during various download stages. */
 sealed class DownloadCommand(@StringRes val messageId: Int) {
+    /** @param contentLength the size of the file in bytes, or 0 if the server has not said */
     class ShowDownloadStartedMessage(
         @StringRes messageId: Int,
         val fileName: String,
+        val contentLength: Long = 0,
     ) : DownloadCommand(messageId)
     class ShowDownloadSuccessMessage(
         @StringRes messageId: Int,
@@ -35,5 +37,6 @@ sealed class DownloadCommand(@StringRes val messageId: Int) {
     ) : DownloadCommand(messageId)
 }
 
-const val DOWNLOAD_SNACKBAR_LENGTH = 750
+// Long enough to read the file name and reach the button that opens the downloads list.
+const val DOWNLOAD_SNACKBAR_LENGTH = 4000
 const val DOWNLOAD_SNACKBAR_DELAY = 1500L

@@ -22,5 +22,12 @@ sealed class DownloadViewItem {
     data object Empty : DownloadViewItem()
     data object NotifyMe : DownloadViewItem()
     data class Header(val text: String) : DownloadViewItem()
-    data class Item(val downloadItem: DownloadItem) : DownloadViewItem()
+    data class Item(
+        val downloadItem: DownloadItem,
+        /** Live byte counts and speed. Only set while the download is transferring. */
+        val progress: DownloadProgress? = null,
+        /** Size of the partial file of a paused or failed download. */
+        val bytesOnDisk: Long = 0,
+        val selected: Boolean = false,
+    ) : DownloadViewItem()
 }

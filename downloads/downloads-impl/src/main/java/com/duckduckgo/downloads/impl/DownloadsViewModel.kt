@@ -34,6 +34,7 @@ import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.DisplayMessage
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.DisplayUndoMessage
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.OpenFile
 import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.ShareFile
+import com.duckduckgo.downloads.impl.DownloadsViewModel.Command.ShareFiles
 import com.duckduckgo.downloads.store.DownloadStatus
 import kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
 import kotlinx.coroutines.channels.Channel
@@ -42,9 +43,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDateTime
@@ -56,44 +59,97 @@ class DownloadsViewModel @Inject constructor(
     private val downloadsRepository: DownloadsRepository,
     private val dispatcher: DispatcherProvider,
     private val newDownloadState: InternalNewDownloadState,
+    private val downloadController: DownloadController,
+    downloadProgressTracker: DownloadProgressTracker,
+    private val downloadsSettings: DownloadsSettings,
 ) : ViewModel(), DownloadsItemListener {
 
     data class ViewState(
         val hasDownloads: Boolean = false,
         val downloadItems: List<DownloadViewItem> = emptyList(),
         val filteredItems: List<DownloadViewItem> = emptyList(),
-    )
+        val sort: DownloadSort = DownloadSort.NEWEST,
+        val typeFilter: DownloadTypeFilter = DownloadTypeFilter.ALL,
+        val selectedCount: Int = 0,
+        val canShareSelection: Boolean = false,
+        val clearUnfinishedWithBrowsingData: Boolean = true,
+    ) {
+        val selectionMode: Boolean get() = selectedCount > 0
+    }
 
     sealed class Command {
         data class DisplayMessage(@StringRes val messageId: Int, val arg: String = "") : Command()
         data class DisplayUndoMessage(@StringRes val messageId: Int, val arg: String = "", val items: List<DownloadItem> = emptyList()) : Command()
+        data class DisplayUndoDeletedSeveral(val items: List<DownloadItem>) : Command()
         data class OpenFile(val item: DownloadItem) : Command()
         data class ShareFile(val item: DownloadItem) : Command()
+        data class ShareFiles(val items: List<DownloadItem>) : Command()
         data class CancelDownload(val item: DownloadItem) : Command()
     }
 
+    private data class StoredDownload(val item: DownloadItem, val bytesOnDisk: Long)
+
+    private data class ListOptions(
+        val showNotifyMe: Boolean,
+        val query: String,
+        val sort: DownloadSort,
+        val typeFilter: DownloadTypeFilter,
+        val selectedIds: Set<Long>,
+    )
+
     private val command = Channel<Command>(1, DROP_OLDEST)
 
-    private val downloadItems: Flow<List<DownloadViewItem>> = downloadsRepository.getDownloadsAsFlow().map {
-        it.mapToDownloadViewItems()
-    }
+    private val downloads: Flow<List<StoredDownload>> = downloadsRepository.getDownloadsAsFlow().map { items ->
+        items.map { StoredDownload(it, it.bytesOnDisk()) }
+    }.flowOn(dispatcher.io())
 
     private val showNotifyMe = MutableStateFlow(true)
-
     private val filterText = MutableStateFlow("")
+    private val sort = MutableStateFlow(DownloadSort.NEWEST)
+    private val typeFilter = MutableStateFlow(DownloadTypeFilter.ALL)
+    private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+
+    private val listOptions = combine(showNotifyMe, filterText, sort, typeFilter, selectedIds) { showNotifyMe, query, sort, typeFilter, selectedIds ->
+        ListOptions(showNotifyMe, query, sort, typeFilter, selectedIds)
+    }
 
     val viewState: StateFlow<ViewState> = combine(
-        flow = downloadItems,
-        flow2 = showNotifyMe,
-        flow3 = filterText,
-    ) { items, showNotifyMe, filter ->
-        val downloadItemsList = when {
-            showNotifyMe -> if (items.isEmpty()) listOf(NotifyMe, Empty) else listOf(NotifyMe).plus(items)
-            else -> items.ifEmpty { listOf(Empty) }
+        downloads,
+        downloadProgressTracker.progress,
+        listOptions,
+        downloadsSettings.clearUnfinishedDownloadsWithBrowsingData,
+    ) { downloads, progress, options, clearUnfinished ->
+        // A selected download can disappear from under the selection, e.g. cancelled from its notification.
+        val existingIds = downloads.mapTo(HashSet()) { it.item.downloadId }
+        if (!existingIds.containsAll(options.selectedIds)) selectedIds.update { it intersect existingIds }
+
+        val items = downloads.map { stored ->
+            Item(
+                downloadItem = stored.item,
+                progress = progress[stored.item.downloadId].takeIf { stored.item.downloadStatus == DownloadStatus.STARTED },
+                bytesOnDisk = stored.bytesOnDisk,
+                selected = stored.item.downloadId in options.selectedIds,
+            )
         }
-        val filteredItemsList = if (filter.isEmpty()) downloadItemsList else filtered(items, filter)
-        ViewState(hasDownloads = items.any { it is Item }, downloadItems = downloadItemsList, filteredItems = filteredItemsList)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), ViewState())
+
+        val grouped = items.groupedByDate()
+        val downloadItemsList = if (options.showNotifyMe) listOf(NotifyMe).plus(grouped) else grouped
+
+        val defaultView = options.query.isEmpty() && options.sort == DownloadSort.NEWEST && options.typeFilter == DownloadTypeFilter.ALL
+        val filteredItemsList = if (defaultView) downloadItemsList else items.arranged(options)
+
+        val selected = items.filter { it.selected }
+        ViewState(
+            hasDownloads = items.isNotEmpty(),
+            downloadItems = downloadItemsList,
+            filteredItems = filteredItemsList,
+            sort = options.sort,
+            typeFilter = options.typeFilter,
+            selectedCount = selected.size,
+            canShareSelection = selected.any { it.downloadItem.downloadStatus == DownloadStatus.FINISHED },
+            clearUnfinishedWithBrowsingData = clearUnfinished,
+        )
+    }.flowOn(dispatcher.io()).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), ViewState())
 
     fun commands(): Flow<Command> {
         return command.receiveAsFlow()
@@ -104,6 +160,7 @@ class DownloadsViewModel @Inject constructor(
             val itemsToDelete = downloadsRepository.getDownloads()
             if (itemsToDelete.isNotEmpty()) {
                 downloadsRepository.deleteAll()
+                itemsToDelete.stopRetrying()
                 command.send(DisplayUndoMessage(messageId = R.string.downloadsAllFilesDeletedMessage, items = itemsToDelete))
             }
         }
@@ -118,7 +175,15 @@ class DownloadsViewModel @Inject constructor(
 
     fun insert(items: List<DownloadItem>) {
         viewModelScope.launch(dispatcher.io()) {
-            downloadsRepository.insertAll(items)
+            // Deleting a download that was transferring or retrying stopped it, so it comes back paused when it can be resumed.
+            val restored = items.mapNotNull {
+                when {
+                    it.downloadStatus != DownloadStatus.STARTED && it.downloadStatus != DownloadStatus.RETRYING -> it
+                    it.url != null -> it.copy(downloadStatus = DownloadStatus.PAUSED)
+                    else -> null
+                }
+            }
+            downloadsRepository.insertAll(restored)
         }
     }
 
@@ -126,7 +191,6 @@ class DownloadsViewModel @Inject constructor(
         items.forEach {
             File(it.filePath).delete()
         }
-
         // Remove all unfinished downloads from DownloadManager.
         items.filter { it.downloadStatus != DownloadStatus.FINISHED }.forEach { removeFromDownloadManager(it.downloadId) }
     }
@@ -143,6 +207,47 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    fun onSortSelected(newSort: DownloadSort) {
+        sort.value = newSort
+    }
+
+    fun onTypeFilterSelected(newFilter: DownloadTypeFilter) {
+        typeFilter.value = newFilter
+    }
+
+    fun onClearUnfinishedWithBrowsingDataChanged(enabled: Boolean) {
+        downloadsSettings.setClearUnfinishedDownloadsWithBrowsingData(enabled)
+    }
+
+    fun clearSelection() {
+        selectedIds.value = emptySet()
+    }
+
+    fun deleteSelected() {
+        viewModelScope.launch(dispatcher.io()) {
+            val selected = selectedDownloads()
+            if (selected.isEmpty()) return@launch
+            downloadsRepository.delete(selected.map { it.downloadId })
+            selected.stopRetrying()
+            clearSelection()
+            val message = if (selected.size == 1) {
+                DisplayUndoMessage(messageId = R.string.downloadsFileDeletedMessage, arg = selected.first().fileName, items = selected)
+            } else {
+                Command.DisplayUndoDeletedSeveral(items = selected)
+            }
+            command.send(message)
+        }
+    }
+
+    fun shareSelected() {
+        viewModelScope.launch(dispatcher.io()) {
+            val finished = selectedDownloads().filter { it.downloadStatus == DownloadStatus.FINISHED }
+            if (finished.isEmpty()) return@launch
+            clearSelection()
+            command.send(ShareFiles(finished))
+        }
+    }
+
     fun syncDownloads() {
         viewModelScope.launch(dispatcher.io()) {
             val downloads = downloadsRepository.getDownloads()
@@ -156,37 +261,19 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    private fun filtered(items: List<DownloadViewItem>, newText: String): List<DownloadViewItem> {
-        val filtered = LinkedHashMap<Header, List<Item>>()
-        items.forEach { item ->
-            if (item is Header) {
-                filtered[item] = mutableListOf()
-            } else if (item is Item) {
-                if (item.downloadItem.fileName.lowercase().contains(newText.lowercase())) {
-                    val list = filtered[filtered.keys.last()]
-                    val newList = list?.plus(item) ?: listOf(item)
-                    filtered[filtered.keys.last()] = newList
-                }
-            }
+    override fun onItemClicked(item: DownloadItem) {
+        if (selectedIds.value.isNotEmpty()) {
+            toggleSelection(item.downloadId)
+            return
         }
-
-        val list = mutableListOf<DownloadViewItem>()
-        filtered.forEach {
-            if (it.value.isNotEmpty()) {
-                list.add(it.key)
-                list.addAll(it.value)
-            }
+        when (item.downloadStatus) {
+            DownloadStatus.FINISHED -> viewModelScope.launch { command.send(OpenFile(item)) }
+            DownloadStatus.PAUSED, DownloadStatus.FAILED, DownloadStatus.RETRYING -> onResumeItemClicked(item)
         }
-
-        if (list.isEmpty()) {
-            list.add(Empty)
-        }
-
-        return list
     }
 
-    override fun onItemClicked(item: DownloadItem) {
-        viewModelScope.launch { command.send(OpenFile(item)) }
+    override fun onItemLongClicked(item: DownloadItem) {
+        toggleSelection(item.downloadId)
     }
 
     override fun onShareItemClicked(item: DownloadItem) {
@@ -202,8 +289,28 @@ class DownloadsViewModel @Inject constructor(
 
     override fun onCancelItemClicked(item: DownloadItem) {
         viewModelScope.launch(dispatcher.io()) {
+            // The menu may have been opened a while ago. A download that finished since is no longer one to cancel.
+            val finishedSince = item.downloadStatus != DownloadStatus.FINISHED &&
+                downloadsRepository.getDownloadItem(item.downloadId)?.downloadStatus == DownloadStatus.FINISHED
+            if (finishedSince) return@launch
+
             downloadsRepository.delete(item.downloadId)
+            // A transfer that is running removes its own file when it stops. A paused or failed one has nothing running to do that.
+            if (item.downloadStatus != DownloadStatus.FINISHED) File(item.filePath).delete()
+            downloadController.stopRetrying(item.downloadId)
             command.send(CancelDownload(item))
+        }
+    }
+
+    override fun onPauseItemClicked(item: DownloadItem) {
+        viewModelScope.launch(dispatcher.io()) {
+            downloadController.pause(item.downloadId)
+        }
+    }
+
+    override fun onResumeItemClicked(item: DownloadItem) {
+        viewModelScope.launch(dispatcher.io()) {
+            downloadController.resume(item.downloadId)
         }
     }
 
@@ -213,32 +320,52 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    private fun DownloadItem.mapToDownloadViewItem(): DownloadViewItem = Item(this)
+    private fun List<DownloadItem>.stopRetrying() {
+        filter { it.downloadStatus != DownloadStatus.FINISHED }.forEach { downloadController.stopRetrying(it.downloadId) }
+    }
 
-    private fun List<DownloadItem>.mapToDownloadViewItems(): List<DownloadViewItem> {
+    private fun toggleSelection(downloadId: Long) {
+        selectedIds.update { if (downloadId in it) it - downloadId else it + downloadId }
+    }
+
+    private suspend fun selectedDownloads(): List<DownloadItem> {
+        val ids = selectedIds.value
+        return downloadsRepository.getDownloads().filter { it.downloadId in ids }
+    }
+
+    private fun DownloadItem.bytesOnDisk(): Long {
+        val unfinished = downloadStatus == DownloadStatus.PAUSED || downloadStatus == DownloadStatus.FAILED ||
+            downloadStatus == DownloadStatus.RETRYING
+        return if (unfinished) File(filePath).length() else 0
+    }
+
+    private fun List<Item>.arranged(options: ListOptions): List<DownloadViewItem> {
+        val visible = filter { options.typeFilter.matches(it.downloadItem) }
+            .filter { it.downloadItem.fileName.lowercase().contains(options.query.lowercase()) }
+        val arranged = when (options.sort) {
+            DownloadSort.NEWEST -> visible.groupedByDate()
+            DownloadSort.OLDEST -> visible.reversed().groupedByDate()
+            DownloadSort.NAME -> visible.sortedBy { it.downloadItem.fileName.lowercase() }
+            DownloadSort.LARGEST -> visible.sortedByDescending { maxOf(it.downloadItem.contentLength, it.downloadItem.totalBytes) }
+        }
+        return if (visible.isEmpty()) listOf(Empty) else arranged
+    }
+
+    private fun List<Item>.groupedByDate(): List<DownloadViewItem> {
         if (this.isEmpty()) return listOf(Empty)
 
         val itemViews = mutableListOf<DownloadViewItem>()
-        var previousDate = timeDiffFormatter.formatTimePassedInDaysWeeksMonthsYears(
-            startLocalDateTime = LocalDateTime.parse(this[0].createdAt),
-        )
+        var previousDate: String? = null
 
-        this.forEachIndexed { index, downloadItem ->
-            if (index == 0) {
-                itemViews.add(Header(previousDate))
-                itemViews.add(downloadItem.mapToDownloadViewItem())
-            } else {
-                val thisDate = timeDiffFormatter.formatTimePassedInDaysWeeksMonthsYears(
-                    startLocalDateTime = LocalDateTime.parse(downloadItem.createdAt),
-                )
-                if (previousDate == thisDate) {
-                    itemViews.add(downloadItem.mapToDownloadViewItem())
-                } else {
-                    itemViews.add(Header(thisDate))
-                    itemViews.add(downloadItem.mapToDownloadViewItem())
-                    previousDate = thisDate
-                }
+        this.forEach { item ->
+            val thisDate = timeDiffFormatter.formatTimePassedInDaysWeeksMonthsYears(
+                startLocalDateTime = LocalDateTime.parse(item.downloadItem.createdAt),
+            )
+            if (previousDate != thisDate) {
+                itemViews.add(Header(thisDate))
+                previousDate = thisDate
             }
+            itemViews.add(item)
         }
 
         return itemViews

@@ -65,6 +65,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 
 @RunWith(AndroidJUnit4::class)
@@ -250,6 +251,25 @@ class DataClearingTest {
         verify(mockClearDataAction, never()).clearDuckAiChatsOnly()
         verify(mockClearDataAction).setAppUsedSinceLastClearFlag(true)
         verify(mockClearDataAction, never()).killAndRestartProcess(any(), any(), any(), anyOrNull())
+    }
+
+    @Test
+    fun whenManualClearWithData_thenOnlyUnfinishedDownloadsAreDispatchedToPlugins() = runTest {
+        configureManualOptions(setOf(FireClearOption.DATA))
+
+        testee.clearDataUsingManualFireOptions(shouldRestartIfRequired = false, wasAppUsedSinceLastClear = true, browserMode = BrowserMode.REGULAR)
+
+        verify(mockDataClearingTrigger).clearData(eq(setOf(ClearableData.UnfinishedDownloads.AllForMode(BrowserMode.REGULAR))))
+        verifyNoMoreInteractions(mockDataClearingTrigger)
+    }
+
+    @Test
+    fun whenManualClearWithTabsOnly_thenUnfinishedDownloadsAreNotDispatched() = runTest {
+        configureManualOptions(setOf(FireClearOption.TABS))
+
+        testee.clearDataUsingManualFireOptions(shouldRestartIfRequired = false, wasAppUsedSinceLastClear = true, browserMode = BrowserMode.REGULAR)
+
+        verify(mockDataClearingTrigger, never()).clearData(eq(setOf(ClearableData.UnfinishedDownloads.AllForMode(BrowserMode.REGULAR))))
     }
 
     @Test
@@ -1326,8 +1346,9 @@ class DataClearingTest {
         // Legacy Regular path still runs.
         verify(mockClearDataAction).clearTabsOnly()
         verify(mockClearDataAction).clearBrowserDataOnly(true)
-        // No Fire dispatch at all (Tabs+BrowserData would have been the FIRE set).
-        verify(mockDataClearingTrigger, never()).clearData(any())
+        // The only dispatch is the unfinished downloads one; Tabs+BrowserData would have been the FIRE set.
+        verify(mockDataClearingTrigger).clearData(eq(setOf(ClearableData.UnfinishedDownloads.AllForMode(BrowserMode.REGULAR))))
+        verifyNoMoreInteractions(mockDataClearingTrigger)
     }
 
     @Test

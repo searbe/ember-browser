@@ -431,6 +431,16 @@ class RealClientToolsExecutorTest {
     }
 
     @Test
+    fun whenUnfinishedDownloadsAreClearedThenChatGrantsStay() = runTest {
+        allowForChat("askTool", CHAT_ID)
+
+        ClientToolChatGrantsClearingPlugin(chatGrants).onClearData(setOf(ClearableData.UnfinishedDownloads.AllForMode(BrowserMode.REGULAR)))
+
+        assertEquals(true, executeAskTool().getBoolean("ok"))
+        assertEquals(1, prompt.prompts.size)
+    }
+
+    @Test
     fun whenNoAnswerWithin120SecondsThenCancelledAndPromptWithdrawn() = runTest {
         val reply = async { executeAskTool() }
         advanceTimeBy(119_999)

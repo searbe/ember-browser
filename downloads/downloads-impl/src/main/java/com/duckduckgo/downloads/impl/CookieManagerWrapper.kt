@@ -27,7 +27,7 @@ import javax.inject.Inject
 // This class is basically a convenience wrapper for easier testing
 interface CookieManagerWrapper {
     /**
-     * @return the cookie stored for the given [url] in [browserMode]'s cookie store, or null if none.
+     * @return the cookie stored for the given [url] in that cookie store, or null if none.
      */
     fun getCookie(url: String, browserMode: BrowserMode): String?
 }

@@ -23,4 +23,7 @@ sealed class DownloadFailReason {
     data object Other : DownloadFailReason()
     data object DataUriParseException : DownloadFailReason()
     data object ConnectionRefused : DownloadFailReason()
+
+    /** The server answered and refused, e.g. 403 or 404. Trying again will not help. */
+    data object ServerRejected : DownloadFailReason()
 }

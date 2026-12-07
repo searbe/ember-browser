@@ -143,6 +143,9 @@ import com.duckduckgo.app.browser.customtabs.CustomTabViewModel.Companion.CUSTOM
 import com.duckduckgo.app.browser.databinding.FragmentBrowserTabBinding
 import com.duckduckgo.app.browser.databinding.HttpAuthenticationBinding
 import com.duckduckgo.app.browser.downloader.BlobConverterInjector
+import com.duckduckgo.app.browser.downloads.asDownloadMessage
+import com.duckduckgo.app.browser.downloads.downloadStartedText
+import com.duckduckgo.app.browser.downloads.onMessageTapped
 import com.duckduckgo.app.browser.duckchat.SwipeUpNewChatFeature
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.filechooser.FileChooserIntentBuilder
@@ -2324,9 +2327,18 @@ class BrowserTabFragment :
         }
     }
 
+    // The size the WebView gave for the download it last handed over, for the message shown when that download starts.
+    private var reportedDownloadSize = 0L
+
     @SuppressLint("WrongConstant")
     private fun downloadStarted(command: DownloadCommand.ShowDownloadStartedMessage) {
-        view?.makeSnackbarWithNoBottomInset(getString(command.messageId, command.fileName), DOWNLOAD_SNACKBAR_LENGTH)?.show()
+        // Shows what is being downloaded and how big it is, with a way straight to the downloads list.
+        val bytes = command.contentLength.takeIf { it > 0 } ?: reportedDownloadSize
+        reportedDownloadSize = 0
+        view?.makeSnackbarWithNoBottomInset(downloadStartedText(requireContext(), command.fileName, bytes), DOWNLOAD_SNACKBAR_LENGTH)
+            ?.asDownloadMessage(getString(command.messageId, command.fileName))
+            ?.setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+            ?.show()
     }
 
     private fun downloadFailed(command: DownloadCommand.ShowDownloadFailedMessage) {
@@ -2341,20 +2353,17 @@ class BrowserTabFragment :
                     getString(command.messageId, command.fileName),
                     Snackbar.LENGTH_LONG,
                 )?.apply {
-                    this.setAction(R.string.downloadsDownloadFinishedActionName) {
-                        activity?.let {
-                            val result = downloadsFileActions.openFile(it, File(command.filePath))
-                            if (!result) {
-                                view
-                                    .makeSnackbarWithNoBottomInset(
-                                        text = getString(R.string.downloadsCannotOpenFileErrorMessage),
-                                        duration = Snackbar.LENGTH_LONG,
-                                    ).show()
-                            }
-                        }
-                    }
+                    setAction(R.string.downloadsDownloadStartedActionName) { browserActivity?.launchDownloads() }
+                    onMessageTapped { openDownloadedFile(command.filePath) }
                 }
         view?.postDelayed({ downloadSucceededSnackbar?.show() }, DOWNLOAD_SNACKBAR_DELAY)
+    }
+
+    private fun openDownloadedFile(filePath: String) {
+        val activity = activity ?: return
+        if (!downloadsFileActions.openFile(activity, File(filePath))) {
+            view?.makeSnackbarWithNoBottomInset(getString(R.string.downloadsCannotOpenFileErrorMessage), Snackbar.LENGTH_LONG)?.show()
+        }
     }
 
     private fun addTabsObserver() {
@@ -4456,7 +4465,8 @@ class BrowserTabFragment :
                 it.setStripImeInsetsEnabled(stripImeInsets)
             }
 
-            it.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            it.setDownloadListener { url, _, contentDisposition, mimeType, contentLength ->
+                reportedDownloadSize = contentLength
                 webViewClient.onDownloadStarted()
                 lifecycleScope.launch(dispatchers.main()) {
                     viewModel.requestFileDownload(it, url, contentDisposition, mimeType, true, isBlobDownloadWebViewFeatureEnabled(it))

@@ -23,6 +23,24 @@
               android:background="@drawable/popup_menu_bg">
 
     <com.duckduckgo.common.ui.view.PopupMenuItemView
+            android:id="@+id/pause"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:primaryText="@string/downloadsItemMenuPause" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
+            android:id="@+id/resume"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:primaryText="@string/downloadsItemMenuResume" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
+            android:id="@+id/retry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:primaryText="@string/downloadsRetry" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
             android:id="@+id/share"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

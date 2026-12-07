@@ -17,6 +17,8 @@
 package com.duckduckgo.downloads.impl
 
 import okhttp3.ResponseBody
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -64,5 +66,79 @@ class RealUrlFileDownloadCallManagerTest {
         downloadManager.remove(0L)
         verifyNoInteractions(call)
         verifyNoMoreInteractions(secondCall)
+    }
+
+    @Test
+    fun whenAnIdIsClaimedThenNobodyElseCanClaimItUntilItIsFinished() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+
+        assertTrue(downloadManager.tryClaim(0L))
+        assertFalse(downloadManager.tryClaim(0L))
+        assertTrue(downloadManager.isActive(0L))
+
+        downloadManager.finish(0L)
+
+        assertFalse(downloadManager.isActive(0L))
+        assertTrue(downloadManager.tryClaim(0L))
+    }
+
+    @Test
+    fun whenATransferIsRemovedThenTheCancelCanBeConsumedOnce() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+        downloadManager.tryClaim(0L)
+        downloadManager.add(0L, call)
+
+        downloadManager.remove(0L)
+
+        verify(call).cancel()
+        assertTrue(downloadManager.consumeCancelRequest(0L))
+        assertFalse(downloadManager.consumeCancelRequest(0L))
+    }
+
+    @Test
+    fun whenAnIdIsClaimedAgainThenRequestsAimedAtItsPreviousTransferAreDropped() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+        downloadManager.tryClaim(0L)
+        downloadManager.add(0L, call)
+        downloadManager.pause(0L)
+        downloadManager.remove(0L)
+        downloadManager.finish(0L)
+
+        downloadManager.tryClaim(0L)
+
+        assertFalse(downloadManager.consumePauseRequest(0L))
+        assertFalse(downloadManager.consumeCancelRequest(0L))
+    }
+
+    @Test
+    fun whenPausingAnActiveDownloadThenCallCancelledAndPauseCanBeConsumedOnce() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+        downloadManager.add(0L, call)
+
+        assertTrue(downloadManager.pause(0L))
+
+        verify(call).cancel()
+        assertTrue(downloadManager.consumePauseRequest(0L))
+        assertFalse(downloadManager.consumePauseRequest(0L))
+    }
+
+    @Test
+    fun whenPausingADownloadThatIsNotActiveThenNothingHappens() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+
+        assertFalse(downloadManager.pause(0L))
+        assertFalse(downloadManager.consumePauseRequest(0L))
+    }
+
+    @Test
+    fun whenDownloadFinishesThenItIsNoLongerActiveAndCallIsNotCancelled() {
+        val downloadManager = RealUrlFileDownloadCallManager()
+        downloadManager.add(0L, call)
+        assertTrue(downloadManager.isActive(0L))
+
+        downloadManager.finish(0L)
+
+        assertFalse(downloadManager.isActive(0L))
+        verifyNoInteractions(call)
     }
 }
