@@ -152,6 +152,9 @@ class BrowserMenuBottomSheet(
     val userAgentMenuItem: MenuItemView
         get() = binding.userAgentMenuItem
 
+    val browserVpnMenuItem: MenuItemView
+        get() = binding.browserVpnMenuItem
+
     val sandboxMenuItem: MenuItemView
         get() = binding.sandboxMenuItem
 
@@ -273,6 +276,8 @@ class BrowserMenuBottomSheet(
         menuItemsContainer.children.forEach { menuItem ->
             menuItem.gone()
         }
+        // The browser's own VPN is reachable from every kind of page.
+        browserVpnMenuItem.isVisible = true
     }
 
     private fun showCommonItems() {

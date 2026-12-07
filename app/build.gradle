@@ -459,6 +459,8 @@ dependencies {
     implementation project(":widget-api")
     implementation project(':windows-api')
     implementation project(':windows-impl')
+    // The in-app WireGuard tunnel, built from vpn-tunnel/go by vpn-tunnel/build.sh.
+    implementation files("${rootDir}/vpn-tunnel/libs/tunnel.aar")
     implementation "androidx.browser:browser:_"
     implementation "androidx.core:core-remoteviews:_"
     // Deprecated. TODO: Stop using this artifact.

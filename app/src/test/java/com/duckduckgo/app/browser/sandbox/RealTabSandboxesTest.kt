@@ -433,6 +433,18 @@ class RealTabSandboxesTest {
     }
 
     @Test
+    fun whenASandboxIsPutOnTheVpnThenItStaysOnItUntilTakenOffOrDeleted() {
+        val sandbox = testee.share("a", "Work")!!
+        assertFalse(testee.usesVpn(sandbox))
+
+        testee.setUsesVpn(sandbox, true)
+        assertTrue(testee.usesVpn(sandbox))
+
+        testee.deleteSharedSandbox(sandbox)
+        assertFalse(testee.usesVpn(sandbox))
+    }
+
+    @Test
     fun whenACustomTabClosesThenItsStorageIsDeleted() {
         val storage = testee.assign("CustomTab-1")!!
         profiles.existing += storage
