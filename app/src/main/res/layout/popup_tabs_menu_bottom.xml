@@ -28,6 +28,12 @@
         app:primaryText="@string/settingsMenuItemTitle" />
 
     <com.duckduckgo.common.ui.view.PopupMenuItemView
+        android:id="@+id/browserVpnMenuItem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:primaryText="@string/vpnTitle" />
+
+    <com.duckduckgo.common.ui.view.PopupMenuItemView
         android:id="@+id/downloadsMenuItem"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

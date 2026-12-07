@@ -98,6 +98,11 @@ interface TabSandboxes {
 
     fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean)
 
+    /** Whether tabs in the sandbox reach the network through the browser's VPN. */
+    fun usesVpn(sandbox: SharedSandbox): Boolean
+
+    fun setUsesVpn(sandbox: SharedSandbox, usesVpn: Boolean)
+
     /** @return the shared sandbox the tab is in, or null if its storage is private to it */
     fun sharedSandboxOf(tabId: String): SharedSandbox?
 
@@ -187,6 +192,9 @@ class RealTabSandboxes @Inject constructor(
     // Profile names of the sandboxes the tab view shows folded up.
     private val collapsed: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(COLLAPSED_FILENAME, multiprocess = false)
 
+    // Profile names of the sandboxes whose tabs use the VPN.
+    private val vpn: SharedPreferences = sharedPreferencesProvider.getSharedPreferences(VPN_FILENAME, multiprocess = false)
+
     private var expectedChildSandbox: String? = null
     private var nextTabSandbox: String? = null
 
@@ -202,7 +210,7 @@ class RealTabSandboxes @Inject constructor(
         if (cutShort.isNotEmpty()) tabs.edit { cutShort.forEach { remove(it) } }
 
         // Held in a field because SharedPreferences only keeps weak references to its listeners.
-        listOf(tabs, shared, sites, collapsed).forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+        listOf(tabs, shared, sites, collapsed, vpn).forEach { it.registerOnSharedPreferenceChangeListener(listener) }
     }
 
     override fun nextNameFor(url: String?): String {
@@ -228,6 +236,12 @@ class RealTabSandboxes @Inject constructor(
 
     override fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean) {
         this.collapsed.edit { if (collapsed) putBoolean(sandbox.profile, true) else remove(sandbox.profile) }
+    }
+
+    override fun usesVpn(sandbox: SharedSandbox): Boolean = vpn.getBoolean(sandbox.profile, false)
+
+    override fun setUsesVpn(sandbox: SharedSandbox, usesVpn: Boolean) {
+        vpn.edit { if (usesVpn) putBoolean(sandbox.profile, true) else remove(sandbox.profile) }
     }
 
     override fun rename(sandbox: SharedSandbox, name: String) {
@@ -284,6 +298,7 @@ class RealTabSandboxes @Inject constructor(
     override fun deleteSharedSandbox(sandbox: SharedSandbox) {
         shared.edit { remove(sandbox.profile) }
         collapsed.edit { remove(sandbox.profile) }
+        vpn.edit { remove(sandbox.profile) }
         val itsSites = sites.all.filterValues { it == sandbox.profile }.keys
         if (itsSites.isNotEmpty()) sites.edit { itsSites.forEach { remove(it) } }
         val members = tabs.all.filterValues { it == sandbox.profile }.keys
@@ -390,6 +405,7 @@ class RealTabSandboxes @Inject constructor(
 
     companion object {
         private const val FILENAME = "com.duckduckgo.app.browser.sandbox.tabs.prefs"
+        private const val VPN_FILENAME = "com.duckduckgo.app.browser.sandbox.vpn.prefs"
         private const val COLLAPSED_FILENAME = "com.duckduckgo.app.browser.sandbox.collapsed.prefs"
         private const val SITES_FILENAME = "com.duckduckgo.app.browser.sandbox.sites.prefs"
         private const val SHARED_FILENAME = "com.duckduckgo.app.browser.sandbox.shared.prefs"
@@ -466,6 +482,10 @@ object NoTabSandboxes : TabSandboxes {
     override fun isCollapsed(sandbox: SharedSandbox): Boolean = false
 
     override fun setCollapsed(sandbox: SharedSandbox, collapsed: Boolean) = Unit
+
+    override fun usesVpn(sandbox: SharedSandbox): Boolean = false
+
+    override fun setUsesVpn(sandbox: SharedSandbox, usesVpn: Boolean) = Unit
 
     override fun sharedSandboxOf(tabId: String): SharedSandbox? = null
 

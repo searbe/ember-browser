@@ -349,6 +349,9 @@ class OmnibarLayout @JvmOverloads constructor(
     private var paymentRequestButtonAllowed = false
     private val sandboxButton: ImageView by lazy { findViewById(R.id.sandboxButton) }
     private var tabSandboxed = false
+    private val vpnButton: ImageView by lazy { findViewById(R.id.vpnButton) }
+    private var vpnDescription: String? = null
+    private var vpnLive = false
     private val googleSessionButton: ImageView by lazy { findViewById(R.id.googleSessionButton) }
     private var googleSessionState = GoogleSessionState.HIDDEN
     internal val duckPlayerIcon: ImageView by lazy { findViewById(R.id.duckPlayerIcon) }
@@ -548,6 +551,10 @@ class OmnibarLayout @JvmOverloads constructor(
 
         sandboxButton.setOnClickListener {
             omnibarItemPressedListener?.onSandboxPressed()
+        }
+
+        vpnButton.setOnClickListener {
+            omnibarItemPressedListener?.onVpnPressed()
         }
 
         googleSessionButton.setOnClickListener {
@@ -786,6 +793,18 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
     }
 
+    override fun setVpnIndicator(live: Boolean, description: String?) {
+        vpnLive = live
+        vpnDescription = description
+        renderVpnButton()
+    }
+
+    private fun renderVpnButton() {
+        vpnButton.isVisible = paymentRequestButtonAllowed && vpnDescription != null
+        vpnButton.alpha = if (vpnLive) 1f else VPN_WAITING_ALPHA
+        vpnButton.contentDescription = vpnDescription
+    }
+
     override fun setTabSandboxed(sandboxed: Boolean) {
         tabSandboxed = sandboxed
         renderSandboxButton()
@@ -855,6 +874,7 @@ class OmnibarLayout @JvmOverloads constructor(
         renderPaymentRequestButton()
         renderSandboxButton()
         renderGoogleSessionButton()
+        renderVpnButton()
         tabsMenu.isVisible = newTransitionState.showTabsMenu
         // The fire/+ slot is shared: in a Duck.ai chat the + icon takes over from fire as the
         // leading action, but only when the native chat input is enabled. Users with the
@@ -1662,6 +1682,7 @@ class OmnibarLayout @JvmOverloads constructor(
     companion object {
         private const val EASTER_EGG_ANIMATION_DELAY_MS = 1000L
         private const val LOCKED_INPUT_ALPHA = 0.4f
+        private const val VPN_WAITING_ALPHA = 0.35f
     }
 }
 

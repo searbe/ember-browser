@@ -45,6 +45,7 @@ class UrlFileDownloader @Inject constructor(
     private val urlFileDownloadCallManager: UrlFileDownloadCallManager,
     private val cookieManagerWrapper: CookieManagerWrapper,
     private val fileDownloadFeature: FileDownloadFeature,
+    private val downloadRouting: DownloadRouting,
 ) {
 
     @WorkerThread
@@ -139,7 +140,7 @@ class UrlFileDownloader @Inject constructor(
         urlFileDownloadCallManager.add(downloadId, call)
 
         val outcome = runCatching {
-            val response = call.execute()
+            val response = downloadRouting.forDownloadFrom(item.cookieProfile) { call.execute() }
             val body = response.body()
             val resuming = offset > 0
             when {

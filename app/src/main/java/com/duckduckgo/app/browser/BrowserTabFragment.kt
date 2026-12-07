@@ -219,6 +219,11 @@ import com.duckduckgo.app.browser.viewstate.LoadingViewState
 import com.duckduckgo.app.browser.viewstate.OmnibarViewState
 import com.duckduckgo.app.browser.viewstate.PrivacyShieldViewState
 import com.duckduckgo.app.browser.viewstate.SavedSiteChangedViewState
+import com.duckduckgo.app.browser.vpn.CustomTabApps
+import com.duckduckgo.app.browser.vpn.Route
+import com.duckduckgo.app.browser.vpn.TabRoute
+import com.duckduckgo.app.browser.vpn.VpnController
+import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
 import com.duckduckgo.app.browser.webauthn.WebViewPasskeyInitializer
 import com.duckduckgo.app.browser.webshare.WebShareChooser
 import com.duckduckgo.app.browser.webshare.WebViewCompatWebShareChooser
@@ -830,6 +835,12 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var customTabApps: CustomTabApps
+
+    @Inject
+    lateinit var vpnController: VpnController
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -1943,6 +1954,10 @@ class BrowserTabFragment :
                 showUserAgentDialog()
             }
 
+            onMenuItemClicked(browserVpnMenuItem) {
+                startActivity(VpnSettingsActivity.intent(requireContext()))
+            }
+
             onMenuItemClicked(sandboxMenuItem) {
                 if (tabSandboxes.sharedSandboxOf(tabId) == null) addTabToNewSandbox() else removeTabFromSandbox()
             }
@@ -2174,6 +2189,7 @@ class BrowserTabFragment :
         super.onStart()
         if (fragmentIsVisible()) webViewClient.onTabForegrounded()
         if (fragmentIsVisible()) rebindIfStorageChanged()
+        if (fragmentIsVisible()) tabRouteKeeper.onTabShown()
         if (fragmentIsVisible()) googleSessionController.onTabShown()
     }
 
@@ -2797,6 +2813,45 @@ class BrowserTabFragment :
      * close. Fire tabs are left alone.
      */
     private var boundSandbox: String? = null
+
+    /**
+     * A tab uses the VPN if the sandbox it is in does, and a custom tab if the app that opened it was chosen to.
+     * Fire tabs and tabs of their own go direct.
+     */
+    private fun tabRoute(): Route {
+        if (browserMode != BrowserMode.REGULAR) return Route.DIRECT
+        if (tabDisplayedInCustomTabScreen) return if (customTabApps.usesVpn(customTabOpener())) Route.VPN else Route.DIRECT
+        val sandbox = tabSandboxes.sharedSandboxOf(tabId) ?: return Route.DIRECT
+        return if (tabSandboxes.usesVpn(sandbox)) Route.VPN else Route.DIRECT
+    }
+
+    // The app is named by the custom tab session where there is one, and by the referrer otherwise.
+    private fun customTabOpener(): String? = customTabClientPackage ?: customTabReferrerPackage
+
+    private val tabRouteKeeper by lazy {
+        TabRoute(
+            vpnController,
+            object : TabRoute.Tab {
+                override fun route() = tabRoute()
+                override fun isOnScreen() = fragmentIsVisible() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                override fun pageUrl() = webView?.url
+                override fun hasWebView() = webView != null
+                override fun load(url: String) = navigate(url, emptyMap())
+                override fun reload() = webView?.reload() ?: Unit
+                override fun reloadInNewWebView() = this@BrowserTabFragment.reloadInNewWebView()
+                override fun destroyWebView() = this@BrowserTabFragment.destroyWebView()
+                override fun createWebView() = configureWebView()
+                override fun showRoute(uses: Boolean, live: Boolean, regionName: String?) {
+                    val description = when {
+                        !uses -> null
+                        regionName != null -> getString(R.string.vpnButtonOn, regionName)
+                        else -> getString(R.string.vpnButtonWaiting)
+                    }
+                    omnibar.setVpnIndicator(live = live, description = description)
+                }
+            },
+        )
+    }
 
     /**
      * The tab view can move a tab to other storage while this fragment keeps its WebView. A WebView cannot change
@@ -4410,6 +4465,10 @@ class BrowserTabFragment :
                     showSandboxDropDown()
                 }
 
+                override fun onVpnPressed() {
+                    startActivity(VpnSettingsActivity.intent(requireContext()))
+                }
+
                 override fun onGoogleSessionPressed() {
                     googleSessionUi?.onButtonPressed()
                 }
@@ -4598,6 +4657,8 @@ class BrowserTabFragment :
             omnibar.setTabSandboxed(tabSandboxes.sharedSandboxOf(tabId) != null)
             boundSandbox = sandbox
             googleSessionController.attach(profile = sandbox, available = browserMode == BrowserMode.REGULAR && !tabDisplayedInCustomTabScreen)
+            if (tabDisplayedInCustomTabScreen) customTabOpener()?.let { customTabApps.noteOpenedBy(it) }
+            tabRouteKeeper.onWebViewCreated(shown = fragmentIsVisible())
             if (fragmentIsVisible()) googleSessionController.onTabShown()
             if (bindResult.isFailure) {
                 // A tab that was promised storage of its own must not quietly fall back to the shared one.
@@ -4955,6 +5016,9 @@ class BrowserTabFragment :
                 tabSandboxes.syncSiteSandboxes(fireproofed.map { it.domain.toTldPlusOneOrSelf() }.toSet())
             }
         }
+
+        webViewClient.routeGate = tabRouteKeeper::allows
+        tabRouteKeeper.start(viewLifecycleOwner.lifecycleScope)
 
         googleSessionUi?.stop()
         googleSessionUi = GoogleSessionTabUi(binding.rootView, googleSessionController, omnibar::setGoogleSessionState) { this.webView?.reload() }
@@ -5660,6 +5724,7 @@ class BrowserTabFragment :
         updateNativeInputTabVisibility()
         webViewClient.onTabForegrounded()
         rebindIfStorageChanged()
+        tabRouteKeeper.onTabShown()
         googleSessionController.onTabShown()
         webView?.onResume()
         // ViewPager2 can keep neighbors STARTED/RESUMED; expand so a bottom omnibar that was scrolled

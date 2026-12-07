@@ -27,6 +27,7 @@ class NetworkFileDownloader @Inject constructor(
     private val filenameExtractor: FilenameExtractor,
     private val fileService: DownloadFileService,
     private val urlFileDownloader: UrlFileDownloader,
+    private val downloadRouting: DownloadRouting,
 ) {
 
     /**
@@ -65,7 +66,7 @@ class NetworkFileDownloader @Inject constructor(
             fileService.getFileDetails(
                 userAgent = pendingDownload.userAgent?.takeIfValidHeaderValue(),
                 urlString = pendingDownload.url,
-            )?.execute()?.let { response ->
+            )?.let { downloadRouting.forDownloadFrom(pendingDownload.cookieProfile) { it.execute() } }?.let { response ->
                 var updatedPendingDownload = pendingDownload.copy()
 
                 if (response.isSuccessful) {

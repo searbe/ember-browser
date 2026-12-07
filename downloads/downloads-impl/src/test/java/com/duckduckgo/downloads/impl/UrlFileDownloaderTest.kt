@@ -75,6 +75,7 @@ class UrlFileDownloaderTest {
             realFileDownloadManager,
             FakeCookieManagerWrapper(),
             fileDownloadFeature = fileDownloadFeature,
+            downloadRouting = NoDownloadRouting(),
         )
     }
 
@@ -224,6 +225,7 @@ class UrlFileDownloaderTest {
             realFileDownloadManager,
             FakeCookieManagerWrapper("session=abc123; token=xyz"),
             fileDownloadFeature = fileDownloadFeature,
+            downloadRouting = NoDownloadRouting(),
         )
 
         val pendingFileDownload = buildPendingDownload("https://example.com/file.txt")
@@ -241,6 +243,7 @@ class UrlFileDownloaderTest {
             realFileDownloadManager,
             FakeCookieManagerWrapper("session=abc123; token=xyz"),
             fileDownloadFeature = fileDownloadFeature,
+            downloadRouting = NoDownloadRouting(),
         )
 
         val pendingFileDownload = buildPendingDownload("https://example.com/file.txt")

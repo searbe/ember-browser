@@ -89,6 +89,8 @@ class Omnibar(
 
         fun onSandboxPressed()
 
+        fun onVpnPressed()
+
         fun onGoogleSessionPressed()
 
         fun onDuckChatButtonPressed(anchor: View)
@@ -474,6 +476,11 @@ class Omnibar(
 
     fun setGoogleSessionState(state: GoogleSessionState) {
         omnibarView.setGoogleSessionState(state)
+    }
+
+    /** Shows a shield while the tab uses the VPN: solid once its traffic is in the tunnel, faint while it waits. */
+    fun setVpnIndicator(live: Boolean, description: String?) {
+        omnibarView.setVpnIndicator(live, description)
     }
 
     fun setTabSandboxed(sandboxed: Boolean) {

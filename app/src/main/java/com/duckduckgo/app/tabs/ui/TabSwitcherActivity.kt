@@ -69,6 +69,8 @@ import com.duckduckgo.app.browser.tabpreview.WebViewPreviewPersister
 import com.duckduckgo.app.browser.tabs.transition.NewTabTransitionConfigProvider
 import com.duckduckgo.app.browser.tabs.transition.PendingNewTabTransitions
 import com.duckduckgo.app.browser.tabs.transition.capturePicture
+import com.duckduckgo.app.browser.vpn.VpnController
+import com.duckduckgo.app.browser.vpn.VpnSettingsActivity
 import com.duckduckgo.app.fire.fireproofwebsite.data.FireproofWebsiteRepository
 import com.duckduckgo.app.pixels.BrowserModeSwitchSource
 import com.duckduckgo.app.settings.SettingsActivity
@@ -155,6 +157,9 @@ class TabSwitcherActivity :
 
     @Inject
     lateinit var fireproofWebsiteRepository: FireproofWebsiteRepository
+
+    @Inject
+    lateinit var vpnController: VpnController
 
     @Inject
     lateinit var tabSandboxes: TabSandboxes
@@ -1102,6 +1107,10 @@ class TabSwitcherActivity :
             globalActivityStarter.start(this, DownloadsScreenNoParams)
         }
 
+        popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.browserVpnMenuItem)) {
+            startActivity(VpnSettingsActivity.intent(this))
+        }
+
         popupMenu.onMenuItemClicked(popupMenu.contentView.findViewById(R.id.settingsMenuItem)) {
             globalActivityStarter.start(this, SettingsScreenNoParams)
         }
@@ -1183,6 +1192,15 @@ class TabSwitcherActivity :
     private fun sectionOf(position: Int): String? = sandboxActions.sectionOf(tabsAdapter.getTabSwitcherItem(position))
 
     private var itemTouchHelper: ItemTouchHelper? = null
+
+    // A sandbox can only be put on the VPN once there is a login to connect with.
+    override fun onSandboxVpnToggled(sandbox: SharedSandbox) {
+        if (!vpnController.hasLogin()) {
+            startActivity(VpnSettingsActivity.intent(this))
+            return
+        }
+        tabSandboxes.setUsesVpn(sandbox, !tabSandboxes.usesVpn(sandbox))
+    }
 
     override fun onSandboxCollapseToggled(sandbox: SharedSandbox) = sandboxActions.toggleCollapsed(sandbox)
 
