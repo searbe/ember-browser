@@ -22,6 +22,7 @@ import androidx.core.net.toUri
 import com.duckduckgo.app.autocomplete.AutocompleteSpeedFeature
 import com.duckduckgo.app.autocomplete.impl.AutoCompletePixelNames
 import com.duckduckgo.app.browser.UriString
+import com.duckduckgo.app.browser.tabhistory.visibleToSelectedTab
 import com.duckduckgo.app.di.AppCoroutineScope
 import com.duckduckgo.app.statistics.pixels.Pixel
 import com.duckduckgo.app.statistics.pixels.Pixel.PixelParameter
@@ -479,7 +480,7 @@ class AutoCompleteApi constructor(
 
     private fun getAutoCompleteHistoryResults(query: String): Flow<List<RankedSuggestion<AutoCompleteHistoryRelatedSuggestion>>> =
         runCatching {
-            navigationHistory.getHistory()
+            navigationHistory.visibleToSelectedTab(tabRepository)
                 .map { rankHistory(query, it) }
                 .distinctUntilChanged()
         }.getOrElse { flowOf(emptyList()) }
