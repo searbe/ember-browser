@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="externalAppQuestionTitle">Open in another app?</string>
+    <string name="externalAppNothingOpensTitle">No app can open this</string>
+    <string name="externalAppOpensInOne">It opens in %1$s.</string>
+    <string name="externalAppOpensInSeveral">Apps that can open it: %1$s.</string>
+    <string name="externalAppOpensInUnknown">It opens in another app.</string>
+    <string name="externalAppOpenInApp">Open in App</string>
+    <string name="externalAppChooseApp">Choose App</string>
+    <string name="externalAppOpenHere">Open Here</string>
+    <string name="externalAppCopyAddress">Copy Address</string>
+    <string name="externalAppClose">Close</string>
+    <string name="externalAppKindPhone">This is a phone number:</string>
+    <string name="externalAppKindEmail">This is an email address:</string>
+    <string name="externalAppKindMessage">This is a text message:</string>
+    <string name="externalAppKindLocation">This is a map location:</string>
+    <string name="externalAppKindStore">This is an app store page:</string>
+    <string name="externalAppKindWeb">This is a web address:</string>
+    <string name="externalAppKindOther">This is a link made for an app:</string>
+    <string name="externalAppKindUnknown">The page did not say what this is.</string>
+</resources>

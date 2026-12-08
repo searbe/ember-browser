@@ -147,6 +147,10 @@ import com.duckduckgo.app.browser.downloads.asDownloadMessage
 import com.duckduckgo.app.browser.downloads.downloadStartedText
 import com.duckduckgo.app.browser.downloads.onMessageTapped
 import com.duckduckgo.app.browser.duckchat.SwipeUpNewChatFeature
+import com.duckduckgo.app.browser.externalapps.ExternalAppRequest
+import com.duckduckgo.app.browser.externalapps.askBeforeOpeningInApp
+import com.duckduckgo.app.browser.externalapps.showNothingCanOpen
+import com.duckduckgo.app.browser.externalapps.webAddressFor
 import com.duckduckgo.app.browser.favicon.FaviconManager
 import com.duckduckgo.app.browser.filechooser.FileChooserIntentBuilder
 import com.duckduckgo.app.browser.filechooser.capture.launcher.UploadFromExternalMediaAppLauncher
@@ -3917,6 +3921,7 @@ class BrowserTabFragment :
                                 return
                             }
                         }
+                        alertDialog = showNothingCanOpen(it, intent.dataString)
                     }
 
                     fallbackIntent != null -> {
@@ -3945,7 +3950,7 @@ class BrowserTabFragment :
                     }
 
                     else -> {
-                        showToast(R.string.unableToOpenLink)
+                        alertDialog = showNothingCanOpen(it, intent.dataString)
                     }
                 }
             } else {
@@ -4009,16 +4014,32 @@ class BrowserTabFragment :
                 launch.intent
             }
 
-            if (launch.showConfirmation) {
-                launchExternalAppDialog(context) { context.startActivity(resolvedIntent) }
+            if (launch.showConfirmation || trustedCallerIntent == null) {
+                askBeforeLeaving(
+                    context,
+                    launch.intent,
+                    launch.activities.map { it.loadLabel(pm).toString() },
+                    fallbackUrl,
+                ) { context.startActivity(resolvedIntent) }
             } else {
                 context.startActivity(resolvedIntent)
                 if (launch.finishCustomTab) leaveTabAfterHandoff()
             }
         }.onFailure { exception ->
             logcat(ERROR) { "Failed to launch external app: ${exception.asLog()}" }
-            showToast(R.string.unableToOpenLink)
+            alertDialog = showNothingCanOpen(context, intent.dataString)
         }
+    }
+
+    private fun askBeforeLeaving(context: Context, intent: Intent, appNames: List<String>, fallbackUrl: String?, open: () -> Unit) {
+        if (alertDialog?.isShowing() == true) return
+        val request = ExternalAppRequest(intent.dataString, appNames, webAddressFor(intent, fallbackUrl))
+        alertDialog = askBeforeOpeningInApp(
+            context,
+            request,
+            onOpenInApp = { runCatching(open).onFailure { alertDialog = showNothingCanOpen(context, request.address) } },
+            onOpenHere = { webView?.loadUrl(it) },
+        )
     }
 
     private fun askToFireproofWebsite(
