@@ -537,6 +537,7 @@ class OmnibarLayout @JvmOverloads constructor(
             viewModel.onDuckChatButtonPressed()
             omnibarItemPressedListener?.onDuckChatButtonPressed(it)
         }
+        globeIcon.setOnClickListener { omnibarItemPressedListener?.onPrivacyShieldPressed() }
         shieldIcon.setOnClickListener {
             if (isAttachedToWindow) {
                 viewModel.onPrivacyShieldButtonPressed()

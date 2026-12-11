@@ -134,6 +134,8 @@ import com.duckduckgo.app.browser.commands.Command.OpenBrokenSiteLearnMore
 import com.duckduckgo.app.browser.commands.Command.ReportBrokenSiteError
 import com.duckduckgo.app.browser.commands.Command.ShowBackNavigationHistory
 import com.duckduckgo.app.browser.commands.NavigationCommand
+import com.duckduckgo.app.browser.connectioninfo.ConnectionInfoReader
+import com.duckduckgo.app.browser.connectioninfo.showConnectionInfo
 import com.duckduckgo.app.browser.contextmenu.LongPressPopupMenu
 import com.duckduckgo.app.browser.contextmenu.longPressMenuConfigFor
 import com.duckduckgo.app.browser.cookies.ThirdPartyCookieManager
@@ -842,6 +844,9 @@ class BrowserTabFragment :
 
     @Inject
     lateinit var customTabApps: CustomTabApps
+
+    @Inject
+    lateinit var connectionInfoReader: ConnectionInfoReader
 
     @Inject
     lateinit var vpnController: VpnController
@@ -1772,7 +1777,15 @@ class BrowserTabFragment :
     private fun onOmnibarPrivacyShieldButtonPressed() {
         contentScopeScripts.sendSubscriptionEvent(createBreakageReportingEventData())
         viewModel.onPrivacyShieldSelected()
-        launchPrivacyDashboard(toggle = false)
+        showConnectionInfoThen { launchPrivacyDashboard(toggle = false) }
+    }
+
+    private fun showConnectionInfoThen(onSiteProtections: () -> Unit) {
+        val host = webView?.url?.toUri()?.host ?: return onSiteProtections()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val info = connectionInfoReader.read(host, throughTunnel = tabRoute() == Route.VPN)
+            context?.let { showConnectionInfo(it, info, onSiteProtections) }
+        }
     }
 
     private fun onOmnibarVoiceSearchPressed() {

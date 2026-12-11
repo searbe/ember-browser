@@ -92,6 +92,12 @@ AllowedIPs = 0.0.0.0/0
 	if !strings.Contains(body, "inside the tunnel, seen from 10.9.0.2") {
 		t.Fatalf("the page did not come through the tunnel: %q", body)
 	}
+	if got := ContactedAddress(insideAddress); got != insideAddress {
+		t.Fatalf("the address reached through the tunnel was recorded as %q", got)
+	}
+	if got := ContactedAddress("never.example"); got != "" {
+		t.Fatalf("a host nothing was sent to has the address %q", got)
+	}
 
 	Stop()
 	if IsRunning() {

@@ -53,6 +53,11 @@ func handle(client net.Conn, tnet *netstack.Net) {
 		return
 	}
 	defer remote.Close()
+	if host, _, err := net.SplitHostPort(target); err == nil {
+		if address, _, err := net.SplitHostPort(remote.RemoteAddr().String()); err == nil {
+			noteContacted(tnet, host, address)
+		}
+	}
 	if reply(client, replyOK) != nil {
 		return
 	}

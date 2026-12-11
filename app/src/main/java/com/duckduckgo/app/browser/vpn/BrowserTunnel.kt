@@ -50,6 +50,12 @@ interface BrowserTunnel {
     /** Where a request is sent to go through the tunnel, whatever the current route, or null if the tunnel is down. */
     val tunnelProxy: InetSocketAddress?
 
+    /** The DNS servers the tunnel resolves names with, at its far end. Empty while it is down. */
+    val dnsServers: List<String>
+
+    /** The address the tunnel last reached [host] at, or null if nothing has gone to it since the tunnel came up. */
+    fun contactedAddress(host: String): String?
+
     /** @param config a WireGuard configuration in the usual wg-quick form */
     fun start(config: String): Result<Unit>
 
@@ -87,6 +93,10 @@ class WireGuardBrowserTunnel @Inject constructor() : BrowserTunnel {
     override val isRunning: Boolean get() = tunnelAddress != null && Tunnel.isRunning()
 
     override val tunnelProxy: InetSocketAddress? get() = tunnelAddress.takeIf { isRunning }
+
+    override val dnsServers: List<String> get() = Tunnel.dnsServers().split(',').filter { it.isNotBlank() }
+
+    override fun contactedAddress(host: String): String? = Tunnel.contactedAddress(host).takeIf { it.isNotBlank() }
 
     override fun start(config: String): Result<Unit> = runCatching {
         check(isSupported()) { "This WebView cannot be given a proxy" }

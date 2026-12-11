@@ -266,6 +266,9 @@ class PiaVpnControllerTest {
         override var isRunning = false
         override var proxy: InetSocketAddress? = null
         override val tunnelProxy: InetSocketAddress? get() = TUNNEL.takeIf { isRunning }
+        override val dnsServers: List<String> = emptyList()
+
+        override fun contactedAddress(host: String): String? = null
 
         override fun isSupported() = true
 

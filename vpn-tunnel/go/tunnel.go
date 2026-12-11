@@ -31,7 +31,13 @@ type running struct {
 	dev      *device.Device
 	net      *netstack.Net
 	listener net.Listener
+	dns      []netip.Addr
+	// The address each host was last reached at through the tunnel.
+	contacted map[string]string
 }
+
+// Enough hosts for a long session. Past this the record starts again.
+const contactedLimit = 2000
 
 var (
 	mu      sync.Mutex
@@ -68,7 +74,7 @@ func Start(config string, listen string) (string, error) {
 		dev.Close()
 		return "", fmt.Errorf("listening on %s: %w", listen, err)
 	}
-	current = &running{dev: dev, net: tnet, listener: listener}
+	current = &running{dev: dev, net: tnet, listener: listener, dns: parsed.dns, contacted: map[string]string{}}
 	go serve(listener, tnet)
 	return listener.Addr().String(), nil
 }
@@ -85,6 +91,44 @@ func IsRunning() bool {
 	mu.Lock()
 	defer mu.Unlock()
 	return current != nil
+}
+
+// ContactedAddress returns the address the tunnel last connected to for host, as the far end's DNS resolved
+// it, or "" if nothing has been sent to that host since the tunnel came up.
+func ContactedAddress(host string) string {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil {
+		return ""
+	}
+	return current.contacted[strings.ToLower(host)]
+}
+
+// DnsServers returns the DNS servers the tunnel resolves names with, separated by commas. They are the ones
+// its configuration names, and they are asked through the tunnel.
+func DnsServers() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil {
+		return ""
+	}
+	servers := make([]string, 0, len(current.dns))
+	for _, server := range current.dns {
+		servers = append(servers, server.String())
+	}
+	return strings.Join(servers, ",")
+}
+
+func noteContacted(tnet *netstack.Net, host string, address string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil || current.net != tnet {
+		return
+	}
+	if len(current.contacted) >= contactedLimit {
+		current.contacted = map[string]string{}
+	}
+	current.contacted[strings.ToLower(host)] = address
 }
 
 // GenerateKeyPair makes a new WireGuard key pair and returns it as "private\npublic", both in base64.

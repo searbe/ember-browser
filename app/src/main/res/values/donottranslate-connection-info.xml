@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connectionInfoAddressExact">Connected to:\n%1$s\n\nThis is the address the VPN reached the site at.</string>
+    <string name="connectionInfoAddressLookup">Site address:\n%1$s\n\nThis is what a lookup gives right now. Android does not tell the browser which address the page itself used.</string>
+    <string name="connectionInfoAddressNoneYet">Nothing has been sent to this site through the VPN yet.</string>
+    <string name="connectionInfoAddressUnknown">The site\'s address could not be looked up.</string>
+    <string name="connectionInfoDns">DNS server:\n%1$s</string>
+    <string name="connectionInfoDnsPrivate">DNS server:\n%1$s (the phone\'s Private DNS, encrypted)</string>
+    <string name="connectionInfoDnsPrivateAutomatic">DNS server:\n%1$s (encrypted by the phone\'s Private DNS)</string>
+    <string name="connectionInfoDnsUnknown">The phone did not say which DNS server it uses.</string>
+    <string name="connectionInfoDnsTunnel">DNS server:\n%1$s (the VPN\'s, asked through the VPN)</string>
+    <string name="connectionInfoDnsTunnelUnknown">The VPN config names no DNS server.</string>
+    <string name="connectionInfoSiteProtections">Site Protections</string>
+    <string name="connectionInfoCopy">Copy</string>
+    <string name="connectionInfoClose">Close</string>
+</resources>
