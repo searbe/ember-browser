@@ -28,6 +28,7 @@ import androidx.core.view.updateLayoutParams
 import com.airbnb.lottie.LottieAnimationView
 import com.duckduckgo.app.browser.BrowserTabFragment.Companion.KEYBOARD_DELAY
 import com.duckduckgo.app.browser.R
+import com.duckduckgo.app.browser.addressbar.withPathDimmed
 import com.duckduckgo.app.browser.databinding.FragmentBrowserTabBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
 import com.duckduckgo.app.browser.googlesession.GoogleSessionState
@@ -377,7 +378,7 @@ class Omnibar(
     }
 
     fun setText(text: String) {
-        omnibarTextInput.setText(text)
+        omnibarTextInput.setText(withPathDimmed(omnibarTextInput.context, text))
     }
 
     fun getText(): String = omnibarTextInput.text.toString()

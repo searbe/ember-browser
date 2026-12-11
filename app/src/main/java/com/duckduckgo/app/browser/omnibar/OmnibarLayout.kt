@@ -62,6 +62,7 @@ import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import com.duckduckgo.app.browser.R
 import com.duckduckgo.app.browser.SmoothProgressAnimator
+import com.duckduckgo.app.browser.addressbar.withPathDimmed
 import com.duckduckgo.app.browser.api.OmnibarRepository
 import com.duckduckgo.app.browser.databinding.IncludeCustomTabToolbarBinding
 import com.duckduckgo.app.browser.databinding.IncludeFindInPageBinding
@@ -710,7 +711,7 @@ class OmnibarLayout @JvmOverloads constructor(
 
     private fun renderOmnibarText(viewState: ViewState) {
         if (viewState.updateOmnibarText) {
-            omnibarTextInput.setText(viewState.omnibarText)
+            omnibarTextInput.setText(withPathDimmed(context, viewState.omnibarText))
         }
     }
 
